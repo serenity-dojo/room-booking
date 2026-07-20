@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createBooking, getBookings } from "@/lib/bookings";
+import { isStartTimeInPast } from "@/lib/booking-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,13 @@ export async function POST(request: NextRequest) {
   if (!roomId || !bookedBy || !startTime || !endTime) {
     return NextResponse.json(
       { error: "roomId, bookedBy, startTime and endTime are all required" },
+      { status: 400 }
+    );
+  }
+
+  if (isStartTimeInPast(String(startTime))) {
+    return NextResponse.json(
+      { error: "A room cannot be booked in the past" },
       { status: 400 }
     );
   }

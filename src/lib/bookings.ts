@@ -66,6 +66,14 @@ export function getBookings(): BookingWithRoom[] {
   return rows.map(mapBooking);
 }
 
+export function getBookingById(id: number): Booking | undefined {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT id, room_id, booked_by, start_time, end_time, created_at FROM bookings WHERE id = ?")
+    .get(id) as BookingRow | undefined;
+  return row ? mapBooking(row) : undefined;
+}
+
 export function createBooking(input: CreateBookingInput): Booking {
   const db = getDb();
   const stmt = db.prepare(
@@ -79,6 +87,18 @@ export function createBooking(input: CreateBookingInput): Booking {
     )
     .get(result.lastInsertRowid) as BookingRow;
   return mapBooking(row);
+}
+
+export function updateBooking(
+  id: number,
+  input: { startTime: string; endTime: string }
+): Booking | undefined {
+  const db = getDb();
+  db.prepare("UPDATE bookings SET start_time = @startTime, end_time = @endTime WHERE id = @id").run({
+    id,
+    ...input,
+  });
+  return getBookingById(id);
 }
 
 export function deleteBooking(id: number): boolean {
