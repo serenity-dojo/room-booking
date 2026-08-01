@@ -8,6 +8,8 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "node",
+    environment: "node",              // default — domain/API tests, fast
+    globals: true,
+    setupFiles: ["./vitest.setup.ts"],
   },
 });
