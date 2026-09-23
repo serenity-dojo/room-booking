@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  BookingOverlapError,
   BookingRuleViolationError,
   CreateBookingInputSchema,
   createBooking,
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
     const booking = createBooking(getBookingRepository(), parsed.data);
     return NextResponse.json(booking, { status: 201 });
   } catch (error) {
+    if (error instanceof BookingOverlapError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     if (error instanceof BookingRuleViolationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }

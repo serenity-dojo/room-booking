@@ -32,6 +32,9 @@ No any. Strict mode on. Exhaustive switch, no fall-through.
 Route handlers stay thin. No business logic in server components.
 Zod validates every request body. 201 create, 200 query, 400 validation, 404 not found.
 Domain errors for rule violations. Map to HTTP in the route handler only.
+409 for a rule violation that conflicts with existing state (e.g. an overlapping
+booking); 400 for a rule violation that's invalid regardless of state (e.g. too
+short, not in the future). Check the more specific error subclass first.
 Never swallow errors or leak infrastructure details.
 
 ## Project status

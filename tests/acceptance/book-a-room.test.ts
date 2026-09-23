@@ -84,7 +84,7 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
         endTime: tomorrowAt(15, 30),
         createdBy: "bob@example.com",
       })
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it.each([
@@ -111,7 +111,7 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
       });
 
       if (outcome === "rejected") {
-        await expect(attempt).rejects.toMatchObject({ status: 400 });
+        await expect(attempt).rejects.toMatchObject({ status: 409 });
       } else {
         await expect(attempt).resolves.toMatchObject({ roomId: "room-a" });
       }
@@ -179,7 +179,7 @@ describe("If the end time is not after the start time then reverse the times whe
         endTime: tomorrowAt(15, 0),
         createdBy: "bob@example.com",
       })
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({ status: 409 });
   });
 });
 
