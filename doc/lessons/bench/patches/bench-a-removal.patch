@@ -1,0 +1,59 @@
+diff --git a/domain/booking.ts b/domain/booking.ts
+index 1c32e06..308c447 100644
+--- a/domain/booking.ts
++++ b/domain/booking.ts
+@@ -92,10 +92,6 @@ export function createBooking(
+     throw new BookingNotInFutureError();
+   }
+ 
+-  if (newEnd - newStart < MIN_DURATION_MS) {
+-    throw new BookingTooShortError();
+-  }
+-
+   const hasOverlap = repository
+     .findByRoom(normalizedInput.roomId)
+     .some((existing) =>
+diff --git a/tests/domain/booking.test.ts b/tests/domain/booking.test.ts
+index 245b2b3..325bbf7 100644
+--- a/tests/domain/booking.test.ts
++++ b/tests/domain/booking.test.ts
+@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import {
+   BookingNotInFutureError,
+   BookingOverlapError,
+-  BookingTooShortError,
+   createBooking,
+   type Booking,
+   type BookingRepository,
+@@ -101,31 +100,6 @@ describe("createBooking", () => {
+     });
+   });
+ 
+-  describe("minimum duration", () => {
+-    it("rejects equal start and end", () => {
+-      expect(() =>
+-        createBooking(inMemoryRepository(), request(10, 10))
+-      ).toThrow(BookingTooShortError);
+-    });
+-
+-    it("rejects 59.999 seconds", () => {
+-      const input = {
+-        ...request(10, 11),
+-        endTime: new Date(NOW.getTime() + 10 * MINUTE + 59_999).toISOString(),
+-      };
+-
+-      expect(() => createBooking(inMemoryRepository(), input)).toThrow(
+-        BookingTooShortError
+-      );
+-    });
+-
+-    it("accepts exactly 1 minute", () => {
+-      expect(
+-        createBooking(inMemoryRepository(), request(10, 11))
+-      ).toMatchObject({ roomId: "boardroom" });
+-    });
+-  });
+-
+   describe("reversed times", () => {
+     it("stores the earlier instant as start and the later as end", () => {
+       const repository = inMemoryRepository();

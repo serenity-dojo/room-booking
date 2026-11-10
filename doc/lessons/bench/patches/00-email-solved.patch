@@ -1,0 +1,52 @@
+diff --git a/app/api/bookings/route.ts b/app/api/bookings/route.ts
+index ff5032c..3665519 100644
+--- a/app/api/bookings/route.ts
++++ b/app/api/bookings/route.ts
+@@ -4,6 +4,7 @@ import {
+   BookingRuleViolationError,
+   BookingRequestSchema,
+   ListBookingsQuerySchema,
++  MemberEmailSchema,
+   createBooking,
+   type MemberIdentity,
+ } from "@/domain/booking";
+@@ -57,6 +58,18 @@ export async function POST(request: Request) {
+   }
+   const identity =
+     identityHeaders.kind === "present" ? identityHeaders.identity : undefined;
++  if (identity) {
++    const email = MemberEmailSchema.safeParse(identity.email);
++    if (!email.success) {
++      return NextResponse.json(
++        {
++          error: "A valid member email address is required",
++          issues: email.error.issues,
++        },
++        { status: 400 }
++      );
++    }
++  }
+   const parsed = BookingRequestSchema.safeParse(
+     identity && typeof body === "object" && body !== null
+       ? { ...body, createdBy: identity.name }
+diff --git a/domain/booking.ts b/domain/booking.ts
+index 4a197ee..1c32e06 100644
+--- a/domain/booking.ts
++++ b/domain/booking.ts
+@@ -1,12 +1,15 @@
+ import { z } from "zod";
+ import { ROOM_IDS, type RoomId } from "./rooms";
+ 
++// A member is identified by their email: trimmed, lower-cased, and valid.
++export const MemberEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
++
+ export const CreateBookingInputSchema = z.object({
+   roomId: z.enum(ROOM_IDS),
+   startTime: z.iso.datetime(),
+   endTime: z.iso.datetime(),
+   createdBy: z.string().trim().min(1),
+-  createdByEmail: z.string().trim().toLowerCase().optional(),
++  createdByEmail: MemberEmailSchema.optional(),
+ });
+ 
+ // What a client may put in a request body. The creator's email is not one of

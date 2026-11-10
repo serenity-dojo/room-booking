@@ -1,0 +1,61 @@
+diff --git a/domain/booking.ts b/domain/booking.ts
+index 1c32e06..71180d3 100644
+--- a/domain/booking.ts
++++ b/domain/booking.ts
+@@ -88,10 +88,6 @@ export function createBooking(
+     ? { ...input, startTime: input.endTime, endTime: input.startTime }
+     : input;
+ 
+-  if (newStart <= Date.now()) {
+-    throw new BookingNotInFutureError();
+-  }
+-
+   if (newEnd - newStart < MIN_DURATION_MS) {
+     throw new BookingTooShortError();
+   }
+diff --git a/tests/domain/booking.test.ts b/tests/domain/booking.test.ts
+index 245b2b3..c1bd688 100644
+--- a/tests/domain/booking.test.ts
++++ b/tests/domain/booking.test.ts
+@@ -1,6 +1,5 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import {
+-  BookingNotInFutureError,
+   BookingOverlapError,
+   BookingTooShortError,
+   createBooking,
+@@ -73,34 +72,6 @@ describe("createBooking", () => {
+     vi.useRealTimers();
+   });
+ 
+-  describe("start time must be in the future", () => {
+-    it("rejects a start exactly equal to now", () => {
+-      expect(() =>
+-        createBooking(inMemoryRepository(), request(0, 30))
+-      ).toThrow(BookingNotInFutureError);
+-    });
+-
+-    it("accepts a start 1 millisecond after now", () => {
+-      const repository = inMemoryRepository();
+-      const input = {
+-        ...request(0, 30),
+-        startTime: new Date(NOW.getTime() + 1).toISOString(),
+-      };
+-
+-      expect(createBooking(repository, input)).toMatchObject({
+-        startTime: input.startTime,
+-      });
+-    });
+-
+-    it("judges a reversed pair by its corrected start", () => {
+-      // Submitted start is in the future, but the corrected start (the old
+-      // end) is in the past.
+-      expect(() =>
+-        createBooking(inMemoryRepository(), request(30, -5))
+-      ).toThrow(BookingNotInFutureError);
+-    });
+-  });
+-
+   describe("minimum duration", () => {
+     it("rejects equal start and end", () => {
+       expect(() =>
