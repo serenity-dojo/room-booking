@@ -156,7 +156,12 @@ Also decide `allowed-tools` for `discover`: add the question tool it relies on i
 
 **Check:** run `/discover "As a member I want to cancel a booking"`. Does it still ask questions one at a time with options? Does it refuse to save before approval?
 
-**Dry-run result:** the skill read `doc/specs/book-a-room.md`, then `quality-checks.md` and `output-format.md` (progressive disclosure works: they were read when the procedure pointed at them), produced a draft in house style, and did not save. Headless sessions have no question tool, so it listed the open questions at the end instead; the interactive one-at-a-time dropdown with `AskUserQuestion` was **not** exercised. Check it in a live session before teaching.
+**Dry-run result (headless):** the skill read `doc/specs/book-a-room.md`, then `quality-checks.md` and `output-format.md` (progressive disclosure works: they were read when the procedure pointed at them) and produced a draft in house style. Headless sessions have no question tool, so it listed the open questions at the end instead.
+
+**Dry-run result (interactive, driven through a pseudo-terminal):** `/discover "As a member I want to cancel my booking…"` asked 3 or 4 questions, **one at a time**, each as a selection list with a short header chip, 2 to 4 options with the recommended one first and "(Recommended)" in its label, and the tool's own "Type something" and "Chat about this" entries. The questions were genuine spec gaps (who may cancel, timing, behaviour on a missing or repeated cancel, retention) and the folded-in answers produced a saved spec in house style with no leftover Questions section. Two things to fix and to teach:
+- **The reference skill used to say "plus a final option: Something else".** The tool already adds a free-text option, so the model added a duplicate. The reference skill now says not to.
+- **Skill versus CLAUDE.md conflict.** The first interactive run **saved the spec before approval**, because CLAUDE.md Step 1 says "Save draft spec to doc/specs/. STOP. User reviews…" and the skill said "Do NOT save until the user approves". Claude followed CLAUDE.md. The reference skill now says to present the spec in the chat, write nothing until the user approves, and that this takes precedence; the rerun confirmed the file did not exist before approval and was written after. Step 10 below makes learners reconcile the CLAUDE.md line so the two agree.
+- Practical note for instructors: a first interactive session in a new directory shows a "trust this folder" prompt whose default is **No, exit**.
 
 **Teach:** the rule of thumb is that `SKILL.md` should read like a runbook (what, in what order). Reference material that is long, or needed only sometimes, goes in a sibling file.
 

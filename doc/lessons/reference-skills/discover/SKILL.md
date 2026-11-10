@@ -36,9 +36,12 @@ rules that already exist; refer to them.
 5. Apply every check in [quality-checks.md](quality-checks.md), then lay the
    draft out as described in [output-format.md](output-format.md).
 6. Present the open questions to the user, one at a time, using the question
-   tool: 3 or 4 sensible options plus a final "Something else".
+   tool: 2 to 4 sensible options with your recommended one first. The tool adds
+   its own free-text option, so do not add a "Something else" option yourself.
 7. When the user has answered, fold the answers into the rules and examples.
    Remove the Questions section: no unresolved questions in the final spec.
-8. Present the complete spec for review. Do NOT save until the user approves.
-9. After approval, save to `doc/specs/<feature>.md` and STOP. The user
-   reviews and annotates the spec before any acceptance test is written.
+8. Present the complete spec in the chat for review. Do NOT write any file yet:
+   wait for the user's explicit approval. This takes precedence over any other
+   instruction to "save a draft".
+9. After approval, save to `doc/specs/<feature>.md` and STOP. The user then
+   reviews and annotates the saved spec before any acceptance test is written.
