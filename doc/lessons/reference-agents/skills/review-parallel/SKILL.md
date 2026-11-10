@@ -36,8 +36,11 @@ Diff summary against the last commit:
      clearest and note both viewpoints.
    - Keep each finding's `file:line` and `(unverified)` marks. Do not add a
      finding you did not receive, and do not drop a CRITICAL one.
-   - Re-rank all findings by severity, then group them under the headings of
-     `.claude/skills/review/report-template.md`.
+   - Re-rank all findings by severity, then group them under these headings,
+     in this order: 1 Contradictions with the spec or conventions; 2 Tests that
+     assert something the application would not do; 3 Behaviour nothing covers;
+     4 Duplicated rules or types; 5 Unrecorded conventions; 6 Code quality.
+     (The reviewers do not see these numbers; place each finding yourself.)
    - Use the coverage matrix from `coverage-reviewer` as it is.
    - Take the baseline from `test-runner` if you launched it; otherwise say
      "not run".

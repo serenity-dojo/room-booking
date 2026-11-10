@@ -12,7 +12,8 @@ Run, in this order, from the repository root:
 2. `npx tsc --noEmit`
 3. `npm run lint`
 
-Do not run `npm run test:e2e`. Do not edit any file.
+Run each as its own command, without pipes, `&&` or `;`. Do not run
+`npm run test:e2e`. Do not edit any file.
 
 Return ONLY this, no raw logs:
 

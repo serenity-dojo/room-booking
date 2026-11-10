@@ -88,7 +88,7 @@ The two exercises that cannot be cut: seeding defects (lesson 1, step 8) and the
 
 ## Known caveats
 
-- **Lessons 4 and 5 were written from the official Claude Code docs (memory and sub-agents pages) but have not been run at all.** Check the nested-CLAUDE.md and `paths` loading behaviour, the subagent frontmatter, and the tool name used to launch subagents in `allowed-tools` in your version.
+- **Lesson 5 has been dry-run headlessly** (test-runner agent, single `/review`, `/review-parallel` with four seeds); see the notes in the lesson. **Lesson 4 was written from the official memory docs and has not been run.** Check the nested-CLAUDE.md and `paths` loading behaviour in your version.
 - **Lesson 1 has been dry-run headlessly** (baseline prompt, final `/review`, and three seeded defects, via `claude -p`); lessons 2 and 3 have not. Neither has anything been run with learners. Skill frontmatter keys (`disable-model-invocation`, `context: fork`, `!` shell injection) were written from memory. Verify them in your Claude Code version before teaching lesson 2; the lesson says where.
 - The benchmark patches were cut against the section-8 start state. If you change `domain/booking.ts` or `app/api/bookings/route.ts` first, regenerate them (see `bench/README.md`).
 - Model names in frontmatter (`claude-opus-5-5`, `claude-sonnet-5`) may need changing for your account.

@@ -85,6 +85,8 @@ Work on a branch: `git switch -c lesson/agents`. Commit after each step.
 1. Create `.claude/agents/test-runner.md` (model `haiku`, tools `Bash, Read, Grep`). The body says: run `npm test`, `npx tsc --noEmit`, `npm run lint`; do not run e2e; return only failing tests, tsc and lint errors in a fixed shape.
 2. Ask: "Use the test-runner subagent." Then break a test deliberately and ask again.
 
+**Permissions (expect this):** a subagent's Bash calls are checked against the *session's* permission rules. In a fresh clone nothing allows `npm test`, so the first run asks for approval (interactive) or is refused (headless). Add the three read-only commands to the project's allowed tools (for example `Bash(npm test:*)`, `Bash(npx tsc:*)`, `Bash(npm run lint:*)` in `.claude/settings.json` or `settings.local.json`) and tell the agent to run each command on its own: a pipe, `&&` or `;` will not match those patterns.
+
 **Check:**
 - Is the return small? Does it keep file and message for each failure?
 - Does it stay out of the way when everything passes?
@@ -114,7 +116,7 @@ Write them yourself; reveal `doc/lessons/reference-agents/agents/` afterwards.
 
 Create `.claude/skills/review-parallel/SKILL.md`:
 - `disable-model-invocation: true` (the user chooses the expensive review),
-- `allowed-tools` including the tool that launches subagents (**check the exact tool name in your version**; it is `Agent` in this one) and the read-only git commands,
+- `allowed-tools` including the tool that launches subagents (the dry run confirmed `Agent` works in this version) and the read-only git commands,
 - a "Current changes" block with `!` command injection like the `review` skill,
 - steps: work out the scope; launch the three agents **in parallel in one step**, repeating the scope in each task message because they do not see the conversation; merge; format with `review/report-template.md`; stop.
 
@@ -126,6 +128,8 @@ Merging rules to write down explicitly:
 **Check:** run `/review-parallel` with two seeds applied. Do all three agents launch in the same step? (Watch the progress display.) Does the merged report keep `file:line`?
 
 ### Step 5: Compare single and parallel review (12 min)
+
+**Measure time with a stopwatch, not with the session JSON.** In the dry run, `claude -p --output-format json` reported `duration_ms` 35 s for `/review-parallel` against 155 s for `/review`, but the four subagents had run in the background for about 287 s of API time in total, so the figure is the parent's wait, not the whole review. Cost (`total_cost_usd`) and `subagent_stats` in that JSON are reliable; wall-clock time from outside is the number to record.
 
 Use the lesson 1 seeds that tests miss (layering import, `as Booking`, a lying double, a duplicated regex) on a committed base, applied uncommitted. Run `/review` (single) and `/review-parallel` on the **same** state, resetting between runs, and fill:
 
@@ -144,6 +148,8 @@ Use the lesson 1 seeds that tests miss (layering import, `as Booking`, a lying d
 - Did specialisation find anything the single reviewer missed, or did it just spend more?
 - Did any evidence get lost at the handoff?
 - Which would you run before every commit? Before every release?
+
+**Dry-run result, for the instructor (do not reveal first):** on four seeds (layering import, `as Booking` cast, an e2e expectation computed with `lib/time.ts`, a duplicated email regex), both reviews found 4 of 4 and both kept `file:line`. The single `/review` cost about $0.78 (all Opus). `/review-parallel` cost about $1.08 (Opus $0.54, Sonnet $0.54, Haiku $0.00): 1.4 times as much. The Sonnet `coverage-reviewer` was as expensive as the Opus work because it reads every test file. The parallel report also said which reviewers had reported each finding ("reported by all three"), which is a useful confidence signal the single review lacks. One weakness: `tsc` showed as "not run (Bash permission denied)" in the parallel report because the test-runner hit a permission refusal, which the single run did not. So parallel found nothing extra here and cost more; its value was agreement across reviewers and a cleaner split of responsibility. Your own numbers may differ; make learners produce them.
 
 There is no right answer in advance. The point is to decide with numbers. A common honest outcome: parallel wins on large diffs, loses on small ones, so keep both skills.
 

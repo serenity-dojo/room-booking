@@ -157,7 +157,9 @@ doing more than one job. Do not suggest refactors beyond that.
 - Quote or paraphrase the spec/CLAUDE.md rule it breaks.
 - Separate what you verified from what you inferred; mark inferred ones `(unverified)`.
 - Do not report style preferences, formatting, or anything ESLint already enforces.
-- Run `npm test`, `npx tsc --noEmit` and `npm run lint` once to establish the baseline.
+- Run `npm test`, `npx tsc --noEmit` and `npm run lint` once to establish the baseline,
+  each as its own command with no pipes, `&&` or `;` (the `allowed-tools` patterns
+  only match a plain command).
   Do NOT run `npm run test:e2e`; read the Playwright specs instead. A failing baseline
   is finding #1.
 - Do not pad. An empty section is reported as "Nothing found", not filled.

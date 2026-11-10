@@ -50,7 +50,8 @@ Recent history:
 ## How to work
 
 1. Run `npm test`, `npx tsc --noEmit` and `npm run lint` once for a baseline.
-   Do NOT run the Playwright journeys; read the specs instead. A failing
+   Run each as its own command, without pipes, `&&` or `;`, so the
+   `allowed-tools` patterns match it. Do NOT run the Playwright journeys; read the specs instead. A failing
    baseline is finding #1.
 2. Work through [checklist.md](checklist.md) in order. The order is the
    priority.
