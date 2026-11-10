@@ -1,10 +1,13 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import type {
-  Booking,
-  BookingRepository,
-  CreateBookingInput,
+import { z } from "zod";
+import {
+  BookingSchema,
+  type Booking,
+  type BookingRepository,
+  type CreateBookingInput,
 } from "@/domain/booking";
+import type { RoomId } from "@/domain/rooms";
 
 function createDb(): Database.Database {
   const db = new Database(":memory:");
@@ -14,7 +17,8 @@ function createDb(): Database.Database {
       roomId TEXT NOT NULL,
       startTime TEXT NOT NULL,
       endTime TEXT NOT NULL,
-      createdBy TEXT NOT NULL
+      createdBy TEXT NOT NULL,
+      createdByEmail TEXT
     )
   `);
   return db;
@@ -27,29 +31,44 @@ class SqliteBookingRepository implements BookingRepository {
     const booking: Booking = { id: randomUUID(), ...input };
     this.db
       .prepare(
-        `INSERT INTO bookings (id, roomId, startTime, endTime, createdBy)
-         VALUES (@id, @roomId, @startTime, @endTime, @createdBy)`
+        `INSERT INTO bookings (id, roomId, startTime, endTime, createdBy, createdByEmail)
+         VALUES (@id, @roomId, @startTime, @endTime, @createdBy, @createdByEmail)`
       )
-      .run(booking);
+      .run({ ...booking, createdByEmail: booking.createdByEmail ?? null });
     return booking;
   }
 
-  findByRoom(roomId: string): Booking[] {
-    return this.db
+  findByRoom(roomId: RoomId): Booking[] {
+    const rows = this.db
       .prepare(
-        `SELECT id, roomId, startTime, endTime, createdBy
+        `SELECT id, roomId, startTime, endTime, createdBy, createdByEmail
          FROM bookings WHERE roomId = ?`
       )
-      .all(roomId) as Booking[];
+      .all(roomId);
+    return z.array(BookingSchema).parse(
+      (rows as { createdByEmail: string | null }[]).map((row) => ({
+        ...row,
+        createdByEmail: row.createdByEmail ?? undefined,
+      }))
+    );
   }
 }
 
-let repository: BookingRepository = new SqliteBookingRepository(createDb());
+// Kept on globalThis so the in-memory database survives the module being
+// re-evaluated (Next dev hot reload) instead of silently emptying.
+const globalForRepository = globalThis as typeof globalThis & {
+  __bookingRepository?: BookingRepository;
+};
 
 export function getBookingRepository(): BookingRepository {
-  return repository;
+  globalForRepository.__bookingRepository ??= new SqliteBookingRepository(
+    createDb()
+  );
+  return globalForRepository.__bookingRepository;
 }
 
 export function resetBookingRepository(): void {
-  repository = new SqliteBookingRepository(createDb());
+  globalForRepository.__bookingRepository = new SqliteBookingRepository(
+    createDb()
+  );
 }

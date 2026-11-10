@@ -6,10 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Structure
 
-domain/ — business rules and Zod types. Pure: no framework or DB imports.
+domain/ — business rules, Zod types and the room list (`rooms.ts`). Pure: no framework or DB imports.
 db/ — the SQLite repository (implements the domain repository interface).
 app/api/ — thin route handlers: validate, call the domain, respond.
-components/, lib/ — React UI and the typed API client.
+app/book/ — the booking page (`page.tsx`, a client component that wires things up) and `BookingForm`.
+lib/ — the typed API client (`api-client.ts`) and time helpers (`time.ts`).
+tests/ — Vitest. `e2e/` — Playwright.
 
 NEVER import Next.js, React, or the DB from domain.
 We will cover this architecture in detail in a later section.
@@ -22,10 +24,29 @@ Store times as UTC (epoch ms or ISO). NEVER compare loose date strings.
 Parse and validate every input with Zod at the boundary.
 Compare instants as numbers; slots are half-open intervals.
 
+People type and read times in the browser's local zone. A `datetime-local` value is
+local wall-clock time, so NEVER append `Z` to it. All conversion and formatting lives
+in `lib/time.ts` (`localInputToUtcIso`, `formatLocalTime`, `formatLocalDay`,
+`formatLocalRange`); components do not format dates themselves. The API only accepts
+UTC ISO strings ending in `Z` (an offset like `+05:30` is a 400).
+
 ### TypeScript
 
 Types inferred from Zod schemas. Discriminated unions for variants.
 No any. Strict mode on. Exhaustive switch, no fall-through.
+Do not hand-write a type that a domain schema already defines (e.g. use
+`CreateBookingInput`, `RoomId`).
+
+### Validation at every boundary
+
+Zod parses requests (route handlers), responses (`lib/api-client.ts` parses with
+`BookingSchema`) and database rows (the repository). No `as T` casts on data that came
+from outside the type system. Text fields are trimmed in the schema (`createdBy`).
+
+### Rooms
+
+`domain/rooms.ts` is the only list of rooms. `roomId` is validated against it:
+an unknown room is a 400 on POST and a 404 on GET. The UI, tests and spec use the same ids.
 
 ### Next.js
 
@@ -36,21 +57,64 @@ Domain errors for rule violations. Map to HTTP in the route handler only.
 booking); 400 for a rule violation that's invalid regardless of state (e.g. too
 short, not in the future). Check the more specific error subclass first.
 Never swallow errors or leak infrastructure details.
+A malformed JSON body is a 400, never a 500.
+Error responses have the shape `{ error: string, issues? }`.
+
+### UI
+
+`lib/api-client.ts` is the one client for `/api/bookings`. `createApiClient(fetchImpl?)`
+uses global `fetch` in the browser; tests inject a fetch that calls the route handlers
+in-process. It throws `ApiError(status, body)` for any non-2xx response.
+Components receive the client as a prop (`BookingForm` takes `Pick<ApiClient, "createBooking">`)
+and the page wires the real one in. Do not add a second client abstraction.
+
+`BookingForm` maps `ApiError` to messages: 409 "already booked", 400 shows the server's
+`error` text (generic message if there is none), anything else generic. Errors use
+`role="alert"` and confirmations `role="status"`; the e2e tests rely on both. Messages
+clear on any edit, the name is trimmed, and a second submit is ignored while a request
+is in flight.
+
+The page re-fetches bookings after every create attempt and after a conflict; only the
+most recently started load may update state. The room panel lists the selected room's
+bookings in chronological order, each with its own date; it is not a "today" view.
+
+## Testing
+
+- `tests/acceptance/` — one `describe` per spec rule (named with the rule text), one `it` per
+  example, through the typed client. They run in-process (no HTTP), via
+  `tests/support/in-process-client.ts`. Reset state with `resetBookingRepository()` in `beforeEach`.
+- `tests/domain/` — domain unit tests with an in-memory repository and fake timers
+  (`vi.setSystemTime`). Any rule that depends on "now" must use a controlled clock.
+- `tests/api/`, `tests/db/`, `tests/api-client.test.ts` — route, repository and client edge cases.
+- Component tests (`tests/*.test.tsx`) use jsdom, selected per file with
+  `// @vitest-environment jsdom`. Query by label and role. Shared helpers are in `tests/support/`.
+- `e2e/` — Playwright journeys, excluded from Vitest.
+
+Rules for tests:
+
+- Timezone is pinned to a non-UTC zone (Asia/Kolkata, UTC+5:30, no DST) in `vitest.config.ts`
+  and in `playwright.config.ts` (`timezoneId`). `BROWSER_UTC_OFFSET_MS` in `e2e/support.ts`
+  must match it.
+- A test must not compute its expected value with the code under test. The e2e journey
+  asserts the UTC instant in the POST body using the fixed offset, not `lib/time.ts`.
+- Test doubles must behave like the real thing: a created booking is a full `Booking`, mock
+  responses carry `ok`, client doubles reject with `ApiError` for error statuses.
+- e2e runs against a dev server whose in-memory database persists across runs, so slots come
+  from `randomFutureSlot()` and names from `uniqueName()`.
+- Boundary tests should be checked by temporarily flipping the comparison (`<=` / `<`) and
+  confirming they fail.
 
 ## Project status
 
-This is a **Spec-Driven Development (SDD)** training project for a meeting-room booking app. The codebase is currently just the unmodified `create-next-app` scaffold (`app/page.tsx`, `app/layout.tsx` are template boilerplate, not real product UI) — no booking feature code exists yet in `app/` or `src/` (`src/` is empty). Most of the real work so far lives in `doc/specs/`, not in application code.
+This is a **Spec-Driven Development (SDD)** training project for a meeting-room booking app.
+The "book a room" feature is implemented end to end: domain rules (`domain/booking.ts`),
+the SQLite repository (in-memory, kept on `globalThis` so it survives dev hot reload),
+`/api/bookings` (POST, GET), and the booking UI at `/book` (`/` redirects there).
 
-## Development Process
-
-Follow these steps for every feature. Do NOT skip steps.
-
-Step 1: Discovery — Run /discover.
-Propose rules, surface questions with options, let the user decide.
-Save draft spec to docs/specs/.
-STOP. User reviews, edits, and annotates the spec.
-Do NOT proceed if the spec has unresolved questions.
-Re-read the final spec before continuing.
+Not built, and not in any spec yet: opening hours, bookable days, cancellation, rooms
+with their own timezones, authentication. `createdBy` is a free-text, trimmed name with no
+identity model; decide what identifies a member before building cancellation.
+Persistence is in-memory only. `src/` is empty.
 
 ## Development Process
 
@@ -61,7 +125,7 @@ Follow these steps for every feature. Do NOT skip steps.
 Propose rules, surface questions with options,
 let the user decide.
 
-Save draft spec to docs/specs/.
+Save draft spec to doc/specs/.
 
 STOP. User reviews, edits, and annotates the spec.
 Do NOT proceed if the spec has unresolved questions.
@@ -117,11 +181,13 @@ one is green.
 - `npm run lint` — ESLint (flat config in `eslint.config.mjs`, extends `eslint-config-next`)
 - `npm test` — run the full Vitest suite once (`vitest run`)
 - `npm run test:watch` — Vitest in watch mode
+- `npm run test:e2e` — Playwright journeys (starts `npm run dev` itself, or reuses a server already on port 3000)
 - Run a single test file: `npx vitest run <path-to-test-file>`
 - Run a single test by name: `npx vitest run -t "<test name>"`
 - Type-check without emitting: `npx tsc --noEmit`
 
-There is no `vitest.config.*` yet; `tests/` exists but is currently empty. `jsdom` and `@testing-library/react` are already installed as dev dependencies for component testing.
+Vitest config is `vitest.config.ts` (alias `@` → repo root, jest-dom set up in `vitest.setup.ts`).
+Before calling work done, run `npm test`, `npx tsc --noEmit`, `npm run lint` and `npm run test:e2e`.
 
 ## Spec-Driven workflow
 
@@ -130,10 +196,10 @@ Features are discovered as specs _before_ code is written, using Example Mapping
 - The `/discover` slash command (defined in `.claude/commands/discover.md`) takes a user story and produces **Rules** (each "Must..." / "Should..."), **Examples**, **Counter-examples**, and open **Questions**, following Example Mapping conventions (not Gherkin/Given-When-Then).
 - Open questions are resolved interactively with the user (one at a time, multiple-choice) before the spec is finalized — a spec should have no unresolved Questions sections left in it.
 - Finalized specs are saved to `doc/specs/<feature>.md` and only after explicit user approval.
-- `doc/specs/book-a-meeting-room.md` is the current (only) spec, covering: no overlapping bookings per room, booking start time must be in the future, booking must fall within room opening hours, bookable days are Mon–Fri, only the booking's creator can cancel it, and booking times are stored in UTC but always displayed in the room's local timezone.
+- `doc/specs/book-a-room.md` is the current (only) spec, covering: reserving a room for a slot, no overlapping bookings per room (per-room only), minimum 1 minute, reversed times are swapped, start must be in the future, recording room and creator, and only existing rooms can be booked.
 
 When implementing booking logic, treat `doc/specs/*.md` as the source of truth for business rules, including the boundary cases called out in each rule's example table (e.g. back-to-back bookings sharing a boundary are accepted, not rejected).
 
 ## Notes on tooling versions
 
-`package.json` pins `next@16.2.10` and `react@19.2.4`, but the code actually installed in `node_modules` is `next@14.2.5` — there is no `node_modules/next/dist/docs/` folder despite what AGENTS.md instructs. If AGENTS.md's advice to consult that folder doesn't pan out, fall back to what's actually installed rather than assuming API behavior from training data.
+`next@16.2.10` and `react@19.2.4` are installed, and `node_modules/next/dist/docs/` exists. Read the relevant guide there before using a Next.js API, as AGENTS.md says.

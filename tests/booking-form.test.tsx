@@ -2,327 +2,282 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import BookingForm from "@/app/book/BookingForm";
+import BookingForm, { type BookingClient } from "@/app/book/BookingForm";
+import type { Booking } from "@/domain/booking";
+import { ROOMS } from "@/domain/rooms";
+import {
+  bookingFor,
+  deferred,
+  failsWith,
+  fillBookingForm,
+  recordingClient,
+  submitBookingForm,
+} from "./support/booking-form-helpers";
 
-describe("BookingForm", () => {
-  it("shows an alert containing 'already booked' when the client reports a conflict", async () => {
-    const client = {
-      book: async () => ({ status: 409 }),
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+function renderForm(
+  client: BookingClient,
+  {
+    rooms = [ROOMS[0]],
+    bookings = [],
+  }: { rooms?: typeof ROOMS[number][]; bookings?: Booking[] } = {}
+) {
+  return render(
+    <BookingForm
+      rooms={rooms}
+      bookings={bookings}
+      client={client}
+    />
+  );
+}
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
+function bookingAt(
+  id: string,
+  roomId: Booking["roomId"],
+  startTime: string,
+  endTime: string,
+  createdBy: string
+): Booking {
+  return { id, roomId, startTime, endTime, createdBy };
+}
 
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+describe("BookingForm submitting", () => {
+  it("shows an alert containing 'already booked' when the room is taken", async () => {
+    const { client } = recordingClient(failsWith(409));
+    renderForm(client);
+
+    await fillBookingForm();
+    await submitBookingForm();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/already booked/i);
   });
 
-  it("shows a confirmation and no alert when the client reports success", async () => {
-    const client = {
-      book: async () => ({ status: 201 }),
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+  it("shows a confirmation and no alert when the booking is created", async () => {
+    const { client } = recordingClient();
+    renderForm(client);
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+    await fillBookingForm();
+    await submitBookingForm();
 
     expect(await screen.findByRole("status")).toHaveTextContent(/booked/i);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("clears a previous alert once a later submit succeeds", async () => {
-    let callCount = 0;
-    const client = {
-      book: async () => {
-        callCount += 1;
-        return { status: callCount === 1 ? 409 : 201 };
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
+    let attempts = 0;
+    const { client } = recordingClient(async (input) => {
+      attempts += 1;
+      if (attempts === 1) return failsWith(409)();
+      return bookingFor(input);
     });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
+    renderForm(client);
+    await fillBookingForm();
 
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+    await submitBookingForm();
     expect(await screen.findByRole("alert")).toHaveTextContent(/already booked/i);
 
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+    await submitBookingForm();
     expect(await screen.findByRole("status")).toHaveTextContent(/booked/i);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows a generic alert when the client reports an unexpected status", async () => {
-    const client = {
-      book: async () => ({ status: 500 }),
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+  it("shows a generic alert for an unexpected error status", async () => {
+    const { client } = recordingClient(failsWith(500));
+    renderForm(client);
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
+    await fillBookingForm();
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /something went wrong/i
     );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/something went wrong/i);
   });
 
-  it("disables the submit button while the request is in flight", async () => {
-    let resolveBook: (value: { status: number }) => void = () => {};
-    const client = {
-      book: () =>
-        new Promise<{ status: number }>((resolve) => {
-          resolveBook = resolve;
-        }),
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
+  it("shows the server's reason when the booking is rejected as invalid", async () => {
+    const { client } = recordingClient(
+      failsWith(400, { error: "A booking must be at least 1 minute long" })
     );
+    renderForm(client);
 
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
+    await fillBookingForm({ end: "2026-08-10T09:00" });
+    await submitBookingForm();
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A booking must be at least 1 minute long"
+    );
+  });
+
+  it("falls back to a generic alert when a 400 carries no reason", async () => {
+    const { client } = recordingClient(failsWith(400));
+    renderForm(client);
+
+    await fillBookingForm();
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /something went wrong/i
+    );
+  });
+
+  it("re-enables the form and shows an alert when the request fails at the network", async () => {
+    const { client } = recordingClient(async () => {
+      throw new Error("network down");
+    });
+    renderForm(client);
+    await fillBookingForm();
+
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /something went wrong/i
+    );
+    expect(screen.getByRole("button", { name: /book room/i })).not.toBeDisabled();
+  });
+
+  it("sends the typed local time to the client as a UTC ISO instant", async () => {
+    const { client, calls } = recordingClient();
+    renderForm(client);
+
+    await fillBookingForm();
+    await submitBookingForm();
+    await screen.findByRole("status");
+
+    // vitest pins the browser zone to Asia/Kolkata (UTC+5:30).
+    expect(calls).toEqual([
+      {
+        roomId: "boardroom",
+        startTime: "2026-08-10T03:30:00.000Z",
+        endTime: "2026-08-10T04:30:00.000Z",
+        createdBy: "Alice Chen",
+      },
+    ]);
+  });
+
+  it("trims leading and trailing whitespace from the name before sending it", async () => {
+    const { client, calls } = recordingClient();
+    renderForm(client);
+
+    await fillBookingForm({ name: "  Alice Chen  " });
+    await submitBookingForm();
+    await screen.findByRole("status");
+
+    expect(calls).toMatchObject([{ createdBy: "Alice Chen" }]);
+  });
+});
+
+describe("BookingForm while a request is in flight", () => {
+  it("disables the submit button until the request settles", async () => {
+    const pending = deferred<Booking>();
+    const { client } = recordingClient(() => pending.promise);
+    renderForm(client);
+    await fillBookingForm();
+
+    await submitBookingForm();
     const button = screen.getByRole("button", { name: /book room/i });
-    await userEvent.click(button);
-
     expect(button).toBeDisabled();
 
-    resolveBook({ status: 201 });
+    pending.resolve({
+      id: "1",
+      roomId: "boardroom",
+      startTime: "2026-08-10T03:30:00.000Z",
+      endTime: "2026-08-10T04:30:00.000Z",
+      createdBy: "Alice Chen",
+    });
     await screen.findByRole("status");
 
     expect(button).not.toBeDisabled();
   });
 
-  it("ignores a second submit while the first request is still in flight", async () => {
-    let callCount = 0;
-    let resolveBook: (value: { status: number }) => void = () => {};
-    const client = {
-      book: () => {
-        callCount += 1;
-        return new Promise<{ status: number }>((resolve) => {
-          resolveBook = resolve;
-        });
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-
+  it("ignores a second submit event while the first is in flight", async () => {
+    const pending = deferred<Booking>();
+    const { client, calls } = recordingClient(() => pending.promise);
+    renderForm(client);
+    await fillBookingForm();
     const form = screen
       .getByRole("button", { name: /book room/i })
       .closest("form")!;
 
     fireEvent.submit(form);
     fireEvent.submit(form);
-
-    resolveBook({ status: 201 });
+    pending.resolve({
+      id: "1",
+      roomId: "boardroom",
+      startTime: "2026-08-10T03:30:00.000Z",
+      endTime: "2026-08-10T04:30:00.000Z",
+      createdBy: "Alice Chen",
+    });
     await screen.findByRole("status");
 
-    expect(callCount).toBe(1);
+    expect(calls).toHaveLength(1);
   });
 
-  it("ignores a rapid double-click on the submit button while the request is in flight", async () => {
-    let callCount = 0;
-    let resolveBook: (value: { status: number }) => void = () => {};
-    const client = {
-      book: () => {
-        callCount += 1;
-        return new Promise<{ status: number }>((resolve) => {
-          resolveBook = resolve;
-        });
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+  it("ignores a rapid double-click on the submit button", async () => {
+    const pending = deferred<Booking>();
+    const { client, calls } = recordingClient(() => pending.promise);
+    renderForm(client);
+    await fillBookingForm();
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
+    await userEvent.dblClick(screen.getByRole("button", { name: /book room/i }));
+    pending.resolve({
+      id: "1",
+      roomId: "boardroom",
+      startTime: "2026-08-10T03:30:00.000Z",
+      endTime: "2026-08-10T04:30:00.000Z",
+      createdBy: "Alice Chen",
     });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-
-    const button = screen.getByRole("button", { name: /book room/i });
-    await userEvent.dblClick(button);
-
-    resolveBook({ status: 201 });
     await screen.findByRole("status");
 
-    expect(callCount).toBe(1);
+    expect(calls).toHaveLength(1);
   });
+});
 
-  it("re-enables the form and shows an alert when the request rejects", async () => {
-    const client = {
-      book: async () => {
-        throw new Error("network down");
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-
-    const button = screen.getByRole("button", { name: /book room/i });
-    await userEvent.click(button);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/something went wrong/i);
-    expect(button).not.toBeDisabled();
-  });
-
+describe("BookingForm validation and messages", () => {
   it("does not submit and shows an alert when required fields are empty", async () => {
-    let callCount = 0;
-    const client = {
-      book: async () => {
-        callCount += 1;
-        return { status: 201 };
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+    const { client, calls } = recordingClient();
+    renderForm(client);
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+    await submitBookingForm();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
-    expect(callCount).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not submit when there are no rooms to select", async () => {
+    const { client, calls } = recordingClient();
+    renderForm(client, { rooms: [] });
+
+    await fillBookingForm();
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not submit when there are no rooms and nothing is filled in", async () => {
+    const { client, calls } = recordingClient();
+    renderForm(client, { rooms: [] });
+
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not submit when the name field contains only whitespace", async () => {
+    const { client, calls } = recordingClient();
+    renderForm(client);
+
+    await fillBookingForm({ name: "   " });
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
+    expect(calls).toHaveLength(0);
   });
 
   it("clears the alert as soon as the user edits the form again", async () => {
-    const client = {
-      book: async () => ({ status: 409 }),
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
+    const { client } = recordingClient(failsWith(409));
+    renderForm(client);
+    await fillBookingForm();
+    await submitBookingForm();
     expect(await screen.findByRole("alert")).toHaveTextContent(/already booked/i);
 
     await userEvent.type(screen.getByLabelText("Your name"), "!");
@@ -330,283 +285,95 @@ describe("BookingForm", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("sends full ISO datetime strings to the client", async () => {
-    const bookCalls: unknown[] = [];
-    const client = {
-      book: async (input: {
-        roomId: string;
-        startTime: string;
-        endTime: string;
-        createdBy: string;
-      }) => {
-        bookCalls.push(input);
-        return { status: 201 };
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+  it("clears the alert when a different room is selected", async () => {
+    const { client } = recordingClient(failsWith(409));
+    renderForm(client, { rooms: [ROOMS[0], ROOMS[1]] });
+    await fillBookingForm();
+    await submitBookingForm();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already booked/i);
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
+    await userEvent.selectOptions(screen.getByLabelText("Room"), "room-b");
 
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    await screen.findByRole("status");
-
-    expect(bookCalls).toEqual([
-      {
-        roomId: "boardroom",
-        startTime: "2026-08-10T09:00:00.000Z",
-        endTime: "2026-08-10T10:00:00.000Z",
-        createdBy: "Alice Chen",
-      },
-    ]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+});
 
-  it("trims leading and trailing whitespace from the name before sending it to the client", async () => {
-    const bookCalls: unknown[] = [];
-    const client = {
-      book: async (input: {
-        roomId: string;
-        startTime: string;
-        endTime: string;
-        createdBy: string;
-      }) => {
-        bookCalls.push(input);
-        return { status: 201 };
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
+describe("BookingForm room schedule", () => {
+  const rooms = [ROOMS[0], ROOMS[1]];
+  const bookings = [
+    bookingAt(
+      "1",
+      "boardroom",
+      "2026-08-10T09:00:00.000Z",
+      "2026-08-10T10:00:00.000Z",
+      "Alice Chen"
+    ),
+    bookingAt(
+      "2",
+      "room-b",
+      "2026-08-10T11:00:00.000Z",
+      "2026-08-10T12:00:00.000Z",
+      "Bob Ndlovu"
+    ),
+  ];
 
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
+  it("lists only the selected room's bookings, formatted with time and creator", () => {
+    renderForm(recordingClient().client, { rooms, bookings });
 
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "  Alice Chen  ");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    await screen.findByRole("status");
-
-    expect(bookCalls).toEqual([
-      {
-        roomId: "boardroom",
-        startTime: "2026-08-10T09:00:00.000Z",
-        endTime: "2026-08-10T10:00:00.000Z",
-        createdBy: "Alice Chen",
-      },
-    ]);
-  });
-
-  it("does not submit when there are no rooms to select", async () => {
-    let callCount = 0;
-    const client = {
-      book: async () => {
-        callCount += 1;
-        return { status: 201 };
-      },
-    };
-
-    render(
-      <BookingForm
-        rooms={[]}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
-    expect(callCount).toBe(0);
-  });
-
-  it("does not submit when no room, start, end, or name is filled in", async () => {
-    let callCount = 0;
-    const client = {
-      book: async () => {
-        callCount += 1;
-        return { status: 201 };
-      },
-    };
-
-    render(
-      <BookingForm
-        rooms={[]}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
-    expect(callCount).toBe(0);
-  });
-
-  it("does not submit when the name field contains only whitespace", async () => {
-    let callCount = 0;
-    const client = {
-      book: async () => {
-        callCount += 1;
-        return { status: 201 };
-      },
-    };
-    const rooms = [{ id: "boardroom", name: "Boardroom" }];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={[]}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "   ");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
-    expect(callCount).toBe(0);
-  });
-
-  it("lists only the selected room's bookings, formatted with time and creator", async () => {
-    const client = { book: async () => ({ status: 201 }) };
-    const rooms = [
-      { id: "boardroom", name: "Boardroom" },
-      { id: "room-b", name: "Room B" },
-    ];
-    const bookings = [
-      {
-        id: "1",
-        roomId: "boardroom",
-        startTime: "2026-08-10T09:00:00.000Z",
-        endTime: "2026-08-10T10:00:00.000Z",
-        createdBy: "Alice Chen",
-      },
-      {
-        id: "2",
-        roomId: "room-b",
-        startTime: "2026-08-10T11:00:00.000Z",
-        endTime: "2026-08-10T12:00:00.000Z",
-        createdBy: "Bob Ndlovu",
-      },
-    ];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={bookings}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
-    expect(screen.getByText("09:00 – 10:00")).toBeInTheDocument();
+    // Fixtures are UTC instants; vitest pins the browser zone to UTC+5:30.
+    expect(screen.getByText("14:30 – 15:30")).toBeInTheDocument();
     expect(screen.getByText("Booked by Alice Chen")).toBeInTheDocument();
-    expect(screen.queryByText("11:00 – 12:00")).not.toBeInTheDocument();
+    expect(screen.queryByText("16:30 – 17:30")).not.toBeInTheDocument();
     expect(screen.queryByText("Booked by Bob Ndlovu")).not.toBeInTheDocument();
   });
 
-  it("shows the empty state when the selected room has no bookings", async () => {
-    const client = { book: async () => ({ status: 201 }) };
-    const rooms = [
-      { id: "boardroom", name: "Boardroom" },
-      { id: "room-b", name: "Room B" },
-    ];
-    const bookings = [
-      {
-        id: "2",
-        roomId: "room-b",
-        startTime: "2026-08-10T11:00:00.000Z",
-        endTime: "2026-08-10T12:00:00.000Z",
-        createdBy: "Bob Ndlovu",
-      },
-    ];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={bookings}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
+  it("shows the empty state when the selected room has no bookings", () => {
+    renderForm(recordingClient().client, { rooms, bookings: [bookings[1]] });
 
     expect(
-      screen.getByText("No bookings for this room today.")
+      screen.getByText("No bookings for this room yet.")
     ).toBeInTheDocument();
   });
 
+  it("shows each booking's date, not a single date for the whole panel", () => {
+    renderForm(recordingClient().client, {
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T03:30:00.000Z", "2026-08-10T04:30:00.000Z", "Alice Chen"),
+        bookingAt("2", "boardroom", "2026-09-02T03:30:00.000Z", "2026-09-02T04:30:00.000Z", "Bob Ndlovu"),
+      ],
+    });
+
+    expect(screen.getByText("Monday 10 August")).toBeInTheDocument();
+    expect(screen.getByText("Wednesday 2 September")).toBeInTheDocument();
+    expect(screen.queryByText(/today/i)).not.toBeInTheDocument();
+  });
+
+  it("lists bookings in chronological order whatever order they arrive in", () => {
+    renderForm(recordingClient().client, {
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T09:00:00.000Z", "2026-08-10T10:00:00.000Z", "Later Person"),
+        bookingAt("2", "boardroom", "2026-08-10T03:30:00.000Z", "2026-08-10T04:30:00.000Z", "Earlier Person"),
+      ],
+    });
+
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+
+    expect(items[0]).toContain("Earlier Person");
+    expect(items[1]).toContain("Later Person");
+  });
+
+  it("marks a booking that ends on a later day", () => {
+    renderForm(recordingClient().client, {
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T17:30:00.000Z", "2026-08-10T20:30:00.000Z", "Night Owl"),
+      ],
+    });
+
+    expect(screen.getByText("23:00 – 02:00 (+1 day)")).toBeInTheDocument();
+  });
+
   it("switches the displayed bookings when a different room is selected", async () => {
-    const client = { book: async () => ({ status: 201 }) };
-    const rooms = [
-      { id: "boardroom", name: "Boardroom" },
-      { id: "room-b", name: "Room B" },
-    ];
-    const bookings = [
-      {
-        id: "1",
-        roomId: "boardroom",
-        startTime: "2026-08-10T09:00:00.000Z",
-        endTime: "2026-08-10T10:00:00.000Z",
-        createdBy: "Alice Chen",
-      },
-      {
-        id: "2",
-        roomId: "room-b",
-        startTime: "2026-08-10T11:00:00.000Z",
-        endTime: "2026-08-10T12:00:00.000Z",
-        createdBy: "Bob Ndlovu",
-      },
-    ];
-
-    render(
-      <BookingForm
-        rooms={rooms}
-        bookings={bookings}
-        day="2026-08-10T00:00:00.000Z"
-        client={client}
-      />
-    );
-
+    renderForm(recordingClient().client, { rooms, bookings });
     expect(screen.getByText("Booked by Alice Chen")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Room"), "room-b");

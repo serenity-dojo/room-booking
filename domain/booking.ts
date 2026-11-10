@@ -1,13 +1,26 @@
 import { z } from "zod";
+import { ROOM_IDS, type RoomId } from "./rooms";
 
 export const CreateBookingInputSchema = z.object({
-  roomId: z.string().min(1),
+  roomId: z.enum(ROOM_IDS),
   startTime: z.iso.datetime(),
   endTime: z.iso.datetime(),
-  createdBy: z.string().min(1),
+  createdBy: z.string().trim().min(1),
+  createdByEmail: z.string().trim().toLowerCase().optional(),
+});
+
+// What a client may put in a request body. The creator's email is not one of
+// them: it comes only from the member identity sent with the request.
+export const BookingRequestSchema = CreateBookingInputSchema.omit({
+  createdByEmail: true,
 });
 
 export type CreateBookingInput = z.infer<typeof CreateBookingInputSchema>;
+
+export interface MemberIdentity {
+  email: string;
+  name: string;
+}
 
 export const BookingSchema = CreateBookingInputSchema.extend({
   id: z.string(),
@@ -15,9 +28,13 @@ export const BookingSchema = CreateBookingInputSchema.extend({
 
 export type Booking = z.infer<typeof BookingSchema>;
 
+export const ListBookingsQuerySchema = z.object({
+  roomId: z.string().min(1),
+});
+
 export interface BookingRepository {
   create(input: CreateBookingInput): Booking;
-  findByRoom(roomId: string): Booking[];
+  findByRoom(roomId: RoomId): Booking[];
 }
 
 export class BookingRuleViolationError extends Error {}

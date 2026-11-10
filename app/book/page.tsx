@@ -1,39 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import BookingForm, { type BookingClient, type Room } from "./BookingForm";
+import { useCallback, useEffect, useRef, useState } from "react";
+import BookingForm, { type BookingClient } from "./BookingForm";
 import type { Booking } from "@/domain/booking";
+import { ROOMS } from "@/domain/rooms";
+import { createApiClient } from "@/lib/api-client";
 
-const rooms: Room[] = [
-  { id: "boardroom", name: "Boardroom" },
-  { id: "room-b", name: "Room B" },
-  { id: "room-c", name: "Room C" },
-];
-
-function todayIsoDate(): string {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  ).toISOString();
-}
+const api = createApiClient();
 
 async function fetchAllBookings(): Promise<Booking[]> {
   const byRoom = await Promise.all(
-    rooms.map((room) =>
-      fetch(`/api/bookings?roomId=${encodeURIComponent(room.id)}`).then(
-        (response) => response.json() as Promise<Booking[]>
-      )
-    )
+    ROOMS.map((room) => api.listBookingsForRoom(room.id))
   );
   return byRoom.flat();
 }
 
 export default function BookPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const day = todayIsoDate();
+  const [loadError, setLoadError] = useState("");
 
+  const latestLoad = useRef(0);
+
+  // Only the most recently started load may update state, so a slow earlier
+  // response can't overwrite newer data.
   const refreshBookings = useCallback(() => {
-    fetchAllBookings().then(setBookings);
+    const thisLoad = ++latestLoad.current;
+    const isLatest = () => thisLoad === latestLoad.current;
+    fetchAllBookings()
+      .then((loaded) => {
+        if (!isLatest()) return;
+        setBookings(loaded);
+        setLoadError("");
+      })
+      .catch(() => {
+        if (!isLatest()) return;
+        setLoadError("Could not load bookings. Please try again.");
+      });
   }, []);
 
   useEffect(() => {
@@ -41,16 +43,13 @@ export default function BookPage() {
   }, [refreshBookings]);
 
   const client: BookingClient = {
-    async book(input) {
-      const response = await fetch("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      if (response.status === 201) {
+    async createBooking(input) {
+      try {
+        return await api.createBooking(input);
+      } finally {
+        // A conflict means someone else's booking is missing from the list.
         refreshBookings();
       }
-      return { status: response.status };
     },
   };
 
@@ -67,10 +66,14 @@ export default function BookPage() {
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-8 py-10">
+        {loadError && (
+          <p role="alert" className="mb-6 text-sm text-red-600">
+            {loadError}
+          </p>
+        )}
         <BookingForm
-          rooms={rooms}
+          rooms={ROOMS}
           bookings={bookings}
-          day={day}
           client={client}
         />
       </main>

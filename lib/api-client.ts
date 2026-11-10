@@ -1,5 +1,12 @@
-import { GET, POST } from "@/app/api/bookings/route";
-import type { Booking, CreateBookingInput } from "@/domain/booking";
+import { z } from "zod";
+import {
+  BookingSchema,
+  type Booking,
+  type CreateBookingInput,
+  type MemberIdentity,
+} from "@/domain/booking";
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class ApiError extends Error {
   constructor(
@@ -10,28 +17,59 @@ export class ApiError extends Error {
   }
 }
 
-async function parseOrThrow<T>(response: Response): Promise<T> {
-  const body = await response.json();
+async function parseOrThrow<T>(
+  response: Response,
+  schema: z.ZodType<T>
+): Promise<T> {
+  const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(response.status, body);
   }
-  return body as T;
+  return schema.parse(body);
 }
 
-export async function createBooking(
-  input: CreateBookingInput
-): Promise<Booking> {
-  const request = new Request("http://localhost/api/bookings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  return parseOrThrow<Booking>(await POST(request));
+/**
+ * The one typed client for /api/bookings. The browser uses the default
+ * (global fetch); acceptance tests inject a fetch that calls the route
+ * handlers in-process.
+ */
+export function createApiClient(fetchImpl?: FetchLike) {
+  const send: FetchLike = (input, init) =>
+    fetchImpl
+      ? fetchImpl(input, init)
+      : init
+        ? fetch(input, init)
+        : fetch(input);
+
+  return {
+    async createBooking(
+      input: Omit<CreateBookingInput, "createdBy" | "createdByEmail"> &
+        Partial<Pick<CreateBookingInput, "createdBy">>,
+      identity?: MemberIdentity
+    ): Promise<Booking> {
+      return parseOrThrow(
+        await send("/api/bookings", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(identity && {
+              "X-Member-Email": encodeURIComponent(identity.email),
+              "X-Member-Name": encodeURIComponent(identity.name),
+            }),
+          },
+          body: JSON.stringify(input),
+        }),
+        BookingSchema
+      );
+    },
+
+    async listBookingsForRoom(roomId: string): Promise<Booking[]> {
+      return parseOrThrow(
+        await send(`/api/bookings?roomId=${encodeURIComponent(roomId)}`),
+        z.array(BookingSchema)
+      );
+    },
+  };
 }
 
-export async function listBookingsForRoom(roomId: string): Promise<Booking[]> {
-  const request = new Request(
-    `http://localhost/api/bookings?roomId=${encodeURIComponent(roomId)}`
-  );
-  return parseOrThrow<Booking[]>(await GET(request));
-}
+export type ApiClient = ReturnType<typeof createApiClient>;

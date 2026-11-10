@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, waitFor } from "@testing-library/react";
 import BookPage from "@/app/book/page";
+import { fillBookingForm, submitBookingForm } from "./support/booking-form-helpers";
 
 function jsonResponse(body: unknown, status = 200) {
   return {
     status,
+    ok: status >= 200 && status < 300,
     json: async () => body,
   } as Response;
 }
@@ -59,16 +60,15 @@ describe("BookPage", () => {
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === "POST") {
-        boardroomBookings = [
-          {
-            id: "1",
-            roomId: "boardroom",
-            startTime: "2026-08-10T09:00:00.000Z",
-            endTime: "2026-08-10T10:00:00.000Z",
-            createdBy: "Alice Chen",
-          },
-        ];
-        return Promise.resolve(jsonResponse({ id: "1" }, 201));
+        const created = {
+          id: "1",
+          roomId: "boardroom",
+          startTime: "2026-08-10T09:00:00.000Z",
+          endTime: "2026-08-10T10:00:00.000Z",
+          createdBy: "Alice Chen",
+        };
+        boardroomBookings = [created];
+        return Promise.resolve(jsonResponse(created, 201));
       }
       if (url.includes("roomId=boardroom")) {
         return Promise.resolve(jsonResponse(boardroomBookings));
@@ -78,17 +78,137 @@ describe("BookPage", () => {
 
     render(<BookPage />);
 
-    await screen.findByText("No bookings for this room today.");
+    await screen.findByText("No bookings for this room yet.");
 
-    fireEvent.change(screen.getByLabelText("Start"), {
-      target: { value: "2026-08-10T09:00" },
-    });
-    fireEvent.change(screen.getByLabelText("End"), {
-      target: { value: "2026-08-10T10:00" },
-    });
-    await userEvent.type(screen.getByLabelText("Your name"), "Alice Chen");
-    await userEvent.click(screen.getByRole("button", { name: /book room/i }));
+    await fillBookingForm();
+    await submitBookingForm();
 
     expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+  });
+
+  it("shows an alert when the bookings cannot be loaded", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValue(jsonResponse({ error: "boom" }, 500));
+
+    render(<BookPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /could not load bookings/i
+    );
+  });
+
+  it("shows an alert when loading the bookings fails at the network", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockRejectedValue(new Error("network down"));
+
+    render(<BookPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /could not load bookings/i
+    );
+  });
+
+  it("re-fetches bookings after a conflict so the other booking appears", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    let boardroomBookings: unknown[] = [];
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        boardroomBookings = [
+          {
+            id: "9",
+            roomId: "boardroom",
+            startTime: "2026-08-10T09:00:00.000Z",
+            endTime: "2026-08-10T10:00:00.000Z",
+            createdBy: "Bob Ndlovu",
+          },
+        ];
+        return Promise.resolve(jsonResponse({ error: "taken" }, 409));
+      }
+      if (url.includes("roomId=boardroom")) {
+        return Promise.resolve(jsonResponse(boardroomBookings));
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    render(<BookPage />);
+
+    await screen.findByText("No bookings for this room yet.");
+
+    await fillBookingForm();
+    await submitBookingForm();
+
+    expect(await screen.findByText("Booked by Bob Ndlovu")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/already booked/i);
+  });
+
+  it("shows the API's reason when a booking is rejected as invalid", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return Promise.resolve(
+          jsonResponse(
+            { error: "A booking's start time must be in the future" },
+            400
+          )
+        );
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    render(<BookPage />);
+
+    await screen.findByText("No bookings for this room yet.");
+
+    await fillBookingForm({
+      start: "2020-01-01T09:00",
+      end: "2020-01-01T10:00",
+    });
+    await submitBookingForm();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A booking's start time must be in the future"
+    );
+  });
+
+  it("keeps the newest bookings when an older load finishes last", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const created = {
+      id: "1",
+      roomId: "boardroom",
+      startTime: "2026-08-10T09:00:00.000Z",
+      endTime: "2026-08-10T10:00:00.000Z",
+      createdBy: "Alice Chen",
+    };
+    let finishSlowInitialLoad: (response: Response) => void = () => {};
+    let boardroomLoads = 0;
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return Promise.resolve(jsonResponse(created, 201));
+      }
+      if (url.includes("roomId=boardroom")) {
+        boardroomLoads += 1;
+        if (boardroomLoads === 1) {
+          return new Promise<Response>((resolve) => {
+            finishSlowInitialLoad = resolve;
+          });
+        }
+        return Promise.resolve(jsonResponse([created]));
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    render(<BookPage />);
+
+    await fillBookingForm();
+    await submitBookingForm();
+    await screen.findByText("Booked by Alice Chen");
+
+    finishSlowInitialLoad(jsonResponse([]));
+
+    await waitFor(() => expect(boardroomLoads).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("Booked by Alice Chen")).toBeInTheDocument();
   });
 });

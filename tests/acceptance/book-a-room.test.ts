@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ApiError, createBooking, listBookingsForRoom } from "@/lib/api-client";
+import { createBooking, listBookingsForRoom } from "../support/in-process-client";
 import { resetBookingRepository } from "@/db/booking-repository";
 
 function tomorrowAt(hour: number, minute = 0): string {
@@ -14,12 +14,12 @@ describe("Must reserve the room for the requested time slot when the booking is 
     resetBookingRepository();
   });
 
-  it("books Room A from 2pm-3pm tomorrow, and the room shows as booked for that slot", async () => {
+  it("books the Boardroom from 2pm-3pm tomorrow, and the room shows as booked for that slot", async () => {
     const startTime = tomorrowAt(14);
     const endTime = tomorrowAt(15);
 
     const created = await createBooking({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime,
       endTime,
       createdBy: "alice@example.com",
@@ -27,32 +27,37 @@ describe("Must reserve the room for the requested time slot when the booking is 
 
     expect(created.id).toBeTruthy();
     expect(created).toMatchObject({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime,
       endTime,
       createdBy: "alice@example.com",
     });
 
-    const bookingsForRoom = await listBookingsForRoom("room-a");
+    const bookingsForRoom = await listBookingsForRoom("boardroom");
 
     expect(bookingsForRoom).toContainEqual(created);
   });
 
   it("rejects a booking request that is missing required fields", async () => {
     await expect(
-      createBooking({ roomId: "room-a" } as never)
-    ).rejects.toBeInstanceOf(ApiError);
+      createBooking({ roomId: "boardroom" } as never)
+    ).rejects.toMatchObject({ status: 400 });
+  });
 
-    try {
-      await createBooking({ roomId: "room-a" } as never);
-    } catch (error) {
-      expect((error as ApiError).status).toBe(400);
-    }
+  it("rejects a booking for a room that does not exist", async () => {
+    await expect(
+      createBooking({
+        roomId: "no-such-room" as never,
+        startTime: tomorrowAt(14),
+        endTime: tomorrowAt(15),
+        createdBy: "alice@example.com",
+      })
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it("does not show a room's booking when listing a different room's bookings", async () => {
     await createBooking({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime: tomorrowAt(14),
       endTime: tomorrowAt(15),
       createdBy: "alice@example.com",
@@ -71,7 +76,7 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
 
   it("rejects a new booking that partially overlaps an existing one in the same room", async () => {
     await createBooking({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime: tomorrowAt(14),
       endTime: tomorrowAt(15),
       createdBy: "alice@example.com",
@@ -79,7 +84,7 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
 
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(14, 30),
         endTime: tomorrowAt(15, 30),
         createdBy: "bob@example.com",
@@ -94,17 +99,17 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
     { label: "ends exactly when the existing booking starts", start: [13, 0], end: [14, 0], outcome: "accepted" },
     { label: "starts exactly when the existing booking ends", start: [15, 0], end: [16, 0], outcome: "accepted" },
   ])(
-    "$outcome: new booking that $label (existing room-a booking is 2pm-3pm)",
+    "$outcome: new booking that $label (existing boardroom booking is 2pm-3pm)",
     async ({ start, end, outcome }) => {
       await createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(14),
         endTime: tomorrowAt(15),
         createdBy: "alice@example.com",
       });
 
       const attempt = createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(start[0], start[1]),
         endTime: tomorrowAt(end[0], end[1]),
         createdBy: "bob@example.com",
@@ -113,10 +118,34 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
       if (outcome === "rejected") {
         await expect(attempt).rejects.toMatchObject({ status: 409 });
       } else {
-        await expect(attempt).resolves.toMatchObject({ roomId: "room-a" });
+        await expect(attempt).resolves.toMatchObject({ roomId: "boardroom" });
       }
     }
   );
+});
+
+describe("Overlap is checked per room only", () => {
+  beforeEach(() => {
+    resetBookingRepository();
+  });
+
+  it("accepts the same time slot in a different room", async () => {
+    await createBooking({
+      roomId: "boardroom",
+      startTime: tomorrowAt(14),
+      endTime: tomorrowAt(15),
+      createdBy: "alice@example.com",
+    });
+
+    await expect(
+      createBooking({
+        roomId: "room-b",
+        startTime: tomorrowAt(14),
+        endTime: tomorrowAt(15),
+        createdBy: "alice@example.com",
+      })
+    ).resolves.toMatchObject({ roomId: "room-b" });
+  });
 });
 
 describe("Meetings must be at least 1 minute long", () => {
@@ -127,7 +156,7 @@ describe("Meetings must be at least 1 minute long", () => {
   it("rejects a zero-length booking (3pm-3pm)", async () => {
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(15),
         endTime: tomorrowAt(15),
         createdBy: "alice@example.com",
@@ -138,12 +167,12 @@ describe("Meetings must be at least 1 minute long", () => {
   it("accepts a booking that is exactly 1 minute long (3:00pm-3:01pm)", async () => {
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(15, 0),
         endTime: tomorrowAt(15, 1),
         createdBy: "alice@example.com",
       })
-    ).resolves.toMatchObject({ roomId: "room-a" });
+    ).resolves.toMatchObject({ roomId: "boardroom" });
   });
 });
 
@@ -154,7 +183,7 @@ describe("If the end time is not after the start time then reverse the times whe
 
   it("reverses a booking submitted as 3:30pm-3pm to 3pm-3:30pm", async () => {
     const created = await createBooking({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime: tomorrowAt(15, 30),
       endTime: tomorrowAt(15, 0),
       createdBy: "alice@example.com",
@@ -166,7 +195,7 @@ describe("If the end time is not after the start time then reverse the times whe
 
   it("rejects a reversed booking whose corrected interval overlaps an existing booking", async () => {
     await createBooking({
-      roomId: "room-a",
+      roomId: "boardroom",
       startTime: tomorrowAt(15, 0),
       endTime: tomorrowAt(16, 0),
       createdBy: "alice@example.com",
@@ -174,7 +203,7 @@ describe("If the end time is not after the start time then reverse the times whe
 
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime: tomorrowAt(15, 30),
         endTime: tomorrowAt(15, 0),
         createdBy: "bob@example.com",
@@ -194,9 +223,23 @@ describe("Must reject a booking whose start time is not in the future", () => {
 
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime,
         endTime,
+        createdBy: "alice@example.com",
+      })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects a reversed booking whose corrected start is in the past", async () => {
+    const futureTime = new Date(Date.now() + 30 * 60_000).toISOString();
+    const pastTime = new Date(Date.now() - 5 * 60_000).toISOString();
+
+    await expect(
+      createBooking({
+        roomId: "boardroom",
+        startTime: futureTime,
+        endTime: pastTime,
         createdBy: "alice@example.com",
       })
     ).rejects.toMatchObject({ status: 400 });
@@ -208,12 +251,12 @@ describe("Must reject a booking whose start time is not in the future", () => {
 
     await expect(
       createBooking({
-        roomId: "room-a",
+        roomId: "boardroom",
         startTime,
         endTime,
         createdBy: "alice@example.com",
       })
-    ).resolves.toMatchObject({ roomId: "room-a" });
+    ).resolves.toMatchObject({ roomId: "boardroom" });
   });
 });
 
@@ -236,6 +279,52 @@ describe("Must record which room and which member created each booking", () => {
     expect(found).toMatchObject({
       roomId: "room-c",
       createdBy: "carol@example.com",
+    });
+  });
+});
+
+describe("Booking requests are validated at the API boundary", () => {
+  beforeEach(() => {
+    resetBookingRepository();
+  });
+
+  const valid = () => ({
+    roomId: "boardroom" as const,
+    startTime: tomorrowAt(14),
+    endTime: tomorrowAt(15),
+    createdBy: "alice@example.com",
+  });
+
+  it("rejects a whitespace-only creator", async () => {
+    await expect(
+      createBooking({ ...valid(), createdBy: "   " })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects a start time with a UTC offset instead of Z", async () => {
+    await expect(
+      createBooking({ ...valid(), startTime: "2099-01-01T09:00:00+05:30" })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it.each(["tomorrow at 2pm", "2099-01-01", "2099-01-01T09:00"])(
+    "rejects a non-ISO start time: %s",
+    async (startTime) => {
+      await expect(
+        createBooking({ ...valid(), startTime })
+      ).rejects.toMatchObject({ status: 400 });
+    }
+  );
+
+  it("rejects listing bookings without a room", async () => {
+    await expect(listBookingsForRoom("")).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+
+  it("responds not found when listing bookings for a room that does not exist", async () => {
+    await expect(listBookingsForRoom("no-such-room")).rejects.toMatchObject({
+      status: 404,
     });
   });
 });

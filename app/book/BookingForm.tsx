@@ -2,78 +2,44 @@
 
 import { useState, type FormEvent } from "react";
 import type { Booking } from "@/domain/booking";
+import type { Room, RoomId } from "@/domain/rooms";
+import { ApiError, type ApiClient } from "@/lib/api-client";
+import {
+  formatLocalDay,
+  formatLocalRange,
+  localInputToUtcIso,
+} from "@/lib/time";
 
-export interface Room {
-  id: string;
-  name: string;
-}
-
-export interface BookingClient {
-  book(input: {
-    roomId: string;
-    startTime: string;
-    endTime: string;
-    createdBy: string;
-  }): Promise<{ status: number }>;
-}
+export type BookingClient = Pick<ApiClient, "createBooking">;
 
 interface BookingFormProps {
-  rooms: Room[];
+  rooms: readonly Room[];
   bookings: Booking[];
-  day: string;
   client: BookingClient;
 }
 
-const WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function formatDay(iso: string): string {
-  const date = new Date(iso);
-  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${
-    MONTHS[date.getUTCMonth()]
-  }`;
+function serverReason(body: unknown): string | undefined {
+  if (typeof body === "object" && body !== null && "error" in body) {
+    return typeof body.error === "string" ? body.error : undefined;
+  }
+  return undefined;
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  const hours = String(date.getUTCHours()).padStart(2, "0");
-  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
-}
-
-function toIsoUtc(datetimeLocalValue: string): string {
-  return `${datetimeLocalValue}:00.000Z`;
+function messageFor(error: unknown): string {
+  if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 409) return "That room is already booked for this time.";
+  if (error.status === 400) return serverReason(error.body) ?? GENERIC_ERROR;
+  return GENERIC_ERROR;
 }
 
 export default function BookingForm({
   rooms,
   bookings,
-  day,
   client,
 }: BookingFormProps) {
-  const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id ?? "");
+  const [selectedRoomId, setSelectedRoomId] = useState<RoomId | "">(rooms[0]?.id ?? "");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [createdBy, setCreatedBy] = useState("");
@@ -82,9 +48,11 @@ export default function BookingForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId);
-  const roomBookings = bookings.filter(
-    (booking) => booking.roomId === selectedRoomId
-  );
+  const roomBookings = bookings
+    .filter((booking) => booking.roomId === selectedRoomId)
+    .sort(
+      (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+    );
 
   function clearMessages() {
     setError("");
@@ -101,23 +69,17 @@ export default function BookingForm({
     }
     setIsSubmitting(true);
     try {
-      const result = await client.book({
+      await client.createBooking({
         roomId: selectedRoomId,
-        startTime: toIsoUtc(startTime),
-        endTime: toIsoUtc(endTime),
+        startTime: localInputToUtcIso(startTime),
+        endTime: localInputToUtcIso(endTime),
         createdBy: trimmedCreatedBy,
       });
       clearMessages();
-      if (result.status === 409) {
-        setError("That room is already booked for this time.");
-      } else if (result.status === 201) {
-        setConfirmation("Room booked.");
-      } else {
-        setError("Something went wrong. Please try again.");
-      }
-    } catch {
+      setConfirmation("Room booked.");
+    } catch (error) {
       clearMessages();
-      setError("Something went wrong. Please try again.");
+      setError(messageFor(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -139,7 +101,8 @@ export default function BookingForm({
               className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900"
               value={selectedRoomId}
               onChange={(event) => {
-                setSelectedRoomId(event.target.value);
+                const room = rooms.find((r) => r.id === event.target.value);
+                setSelectedRoomId(room?.id ?? "");
                 clearMessages();
               }}
             >
@@ -222,19 +185,22 @@ export default function BookingForm({
         <h2 className="font-serif text-3xl font-bold text-slate-900">
           {selectedRoom?.name ?? "No room selected"}
         </h2>
-        <p className="mt-1 text-slate-400">{formatDay(day)}</p>
+        <p className="mt-1 text-slate-400">Bookings</p>
         <hr className="mt-4 mb-2 border-slate-200" />
 
         {roomBookings.length === 0 ? (
           <p className="py-4 text-sm text-slate-500">
-            No bookings for this room today.
+            No bookings for this room yet.
           </p>
         ) : (
           <ul className="divide-y divide-slate-200">
             {roomBookings.map((booking) => (
               <li key={booking.id} className="py-4">
+                <p className="text-sm text-slate-400">
+                  {formatLocalDay(booking.startTime)}
+                </p>
                 <p className="font-bold text-slate-900">
-                  {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
+                  {formatLocalRange(booking.startTime, booking.endTime)}
                 </p>
                 <p className="text-slate-500">Booked by {booking.createdBy}</p>
               </li>
