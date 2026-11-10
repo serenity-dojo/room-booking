@@ -1,20 +1,24 @@
-# Course: from a review prompt to skills you can trust
+# Course: from a review prompt to skills, context and agents you can trust
 
-Three lessons on the room-booking project, taken in order. Together they take a team from typing an ad-hoc prompt, to a reusable skill, to a skill they have measured and improved.
+Five lessons on the room-booking project, taken in order. Together they take a team from typing an ad-hoc prompt, to a reusable skill, to a skill they have measured and improved, then to scoped project guidance and specialist subagents.
 
 | # | Lesson | Time | You leave with |
 |---|---|---|---|
 | 1 | [From a review prompt to a review command](review-command-lesson.md) | ~90 min | A project-specific `/review` command, tested with seeded defects |
 | 2 | [Migrating slash commands to skills](commands-to-skills-lesson.md) | ~110 min | Four skills (`discover`, `accept`, `tdd`, `review`), commands removed, CLAUDE.md updated |
 | 3 | [Learning from and improving a skill](improving-skills-lesson.md) | ~100 min | A measured `tdd` v2 with explicit autonomy rules and a reconciled CLAUDE.md |
+| 4 | [Contextual and file-specific guidelines](contextual-guidelines-lesson.md) | ~90 min | CLAUDE.md split into a root map, nested files and path-scoped rules, proven with the seeded defects |
+| 5 | [Subagents, and when to use them](agents-lesson.md) | ~100 min | Three parallel specialist reviewers, a `review-parallel` skill, and a measured comparison with the single review |
 
-Total: about 5 hours of teaching and exercises. Run them as three sessions, ideally on separate days, so learners use the previous lesson's output in real work in between.
+Total: about 8 hours of teaching and exercises. Run them as three to five sessions, ideally on separate days, so learners use the previous lesson's output in real work in between.
 
 ## The thread through the three lessons
 
 1. **Lesson 1** teaches what a good review prompt contains: scope, sources of truth, project-specific checks, evidence rules, a fixed report, boundaries. It proves the prompt works by seeding defects.
 2. **Lesson 2** turns that prompt, and the other three commands, into skills: progressive disclosure, invocation control, dynamic context, forked context. It fixes drift between prompts and CLAUDE.md.
 3. **Lesson 3** treats a skill as software. Measure it, form a hypothesis, change one thing, re-run, compare. It gives Claude more autonomy only with stronger automatic checks.
+4. **Lesson 4** moves the project's rules next to the code they govern, so Claude loads them when relevant, and proves with the same seeded defects that no rule was lost.
+5. **Lesson 5** splits the review among specialist subagents and tests whether delegation actually beats the single review.
 
 The same idea repeats at each level: **a prompt is only trustworthy once you have seen it catch something**.
 
@@ -44,6 +48,7 @@ Before lesson 1:
   - `review-command.sample.md` (lesson 1)
   - `reference-skills/` (lesson 2)
   - `reference-skills-v2/` (lesson 3)
+  - `reference-context/` (lesson 4) and `reference-agents/` (lesson 5)
 - Prepare the seed-defect cheat sheet in lesson 1 step 8.
 
 Before lesson 3:
@@ -60,10 +65,14 @@ commands-to-skills-lesson.md      lesson 2
 reference-skills/                 lesson 2 reference solution (tdd, accept, discover, review)
 improving-skills-lesson.md        lesson 3
 reference-skills-v2/tdd/          lesson 3 reference solution
+contextual-guidelines-lesson.md   lesson 4
+reference-context/                lesson 4 reference solution (root CLAUDE.md map, domain/ and tests/ CLAUDE.md, rules/)
+agents-lesson.md                  lesson 5
+reference-agents/                 lesson 5 reference solution (agents/ and skills/review-parallel/)
 bench/                            lesson 3 benchmark: make-bench.sh, reset-bench.sh, patches, results template
 ```
 
-The reference solutions are not active: they sit outside `.claude/`. Learners create their own in `.claude/commands/` and `.claude/skills/` during the lessons and compare afterwards.
+The reference solutions are not active: they sit outside `.claude/` (and, for lesson 4, outside the real `CLAUDE.md` locations). Learners create their own in `.claude/commands/`, `.claude/skills/`, `.claude/agents/`, `.claude/rules/` and the nested `CLAUDE.md` files during the lessons and compare afterwards.
 
 ## If time is short
 
@@ -72,11 +81,14 @@ The reference solutions are not active: they sit outside `.claude/`. Learners cr
 | Steps 6 and 7 live (demo only) | Lesson 2 | Steps 1, 3, 4, 5, 10 and the trigger tests |
 | Step 6 (traps) as a demo | Lesson 3 | Steps 1, 2, 5, and the CLAUDE.md reconcile step |
 | Step 9 comparison table | Lesson 1 | Steps 4 and 8, which carry the learning |
+| Steps 7 and the take-homes | Lesson 4 | Steps 3, 4 and 6 (the split and the proof) |
+| Steps 1, 2 and C1 | Lesson 5 | Steps 3, 4 and 5 (write, orchestrate, compare) |
 
 The two exercises that cannot be cut: seeding defects (lesson 1, step 8) and the before/after benchmark (lesson 3, step 5). They are what turns opinion into evidence.
 
 ## Known caveats
 
+- **Lessons 4 and 5 were written from the official Claude Code docs (memory and sub-agents pages) but have not been run at all.** Check the nested-CLAUDE.md and `paths` loading behaviour, the subagent frontmatter, and the tool name used to launch subagents in `allowed-tools` in your version.
 - **Lesson 1 has been dry-run headlessly** (baseline prompt, final `/review`, and three seeded defects, via `claude -p`); lessons 2 and 3 have not. Neither has anything been run with learners. Skill frontmatter keys (`disable-model-invocation`, `context: fork`, `!` shell injection) were written from memory. Verify them in your Claude Code version before teaching lesson 2; the lesson says where.
 - The benchmark patches were cut against the section-8 start state. If you change `domain/booking.ts` or `app/api/bookings/route.ts` first, regenerate them (see `bench/README.md`).
 - Model names in frontmatter (`claude-opus-5-5`, `claude-sonnet-5`) may need changing for your account.
