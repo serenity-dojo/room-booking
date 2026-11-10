@@ -149,7 +149,7 @@ Make the edits yourself, small and specific. Do not weaken "NEVER modify a faili
 
 ### Step 5: Run v2 on the same benchmark (10 min)
 
-Reset to each bench branch and run v2. Fill in the same table. Then compare:
+Reset to each bench branch and run v2 (or run `doc/lessons/bench/run-bench.py <bench-x> <skill-file>`, which does the extraction, timing and bookkeeping for you). Fill in the same table. Then compare:
 
 | Metric | v1 | v2 | Change |
 |---|---|---|---|
@@ -165,6 +165,33 @@ Questions to ask of the numbers:
 - Did speed improve *without* the boundary-flip result getting worse? If speed improved and quality dropped, v2 is worse, not better.
 - Did v2 ask questions? Were they good ones (a real spec gap) or noise?
 - Did unit-test count fall? Fewer tests is only fine if the flip check still passes.
+
+**Dry-run results (instructor only; do not show before learners have their own numbers).** One run of each version on each task, headless, in isolated copies of the bench branches, original (unreconciled) CLAUDE.md, same model (`claude-sonnet-5`). Time measured from outside; the flip check was done by hand.
+
+| Task | Version | Failing at start to end | Time | Cost | Human "continue" prompts | Unit tests added | Files changed (production) | Flip of the boundary |
+|---|---|---|---|---|---|---|---|---|
+| A: min 1 minute | v1 | 1 to 0 | 270 s | $0.64 | 0 | 3 | `domain/booking.ts` | caught (3 tests fail) |
+| A | v2 | 1 to 0 | 150 s | $0.50 | 0 | 6 | `domain/booking.ts` | caught (3 tests fail) |
+| B: start in future | v1 | 2 to 0 | 116 s | $0.41 | 0 | 2 | `domain/booking.ts` | caught (1 test fails) |
+| B | v2 | 2 to 0 | 131 s | $0.49 | 0 | 4 | `domain/booking.ts` | caught (1 test fails) |
+| C: email identity | v1 | 2 to 0 | 218 s | $0.62 | 0 | 1 | `domain/booking.ts` | not a comparison; see below |
+| C | v2 | 2 to 0 | 288 s | $0.90 | 0 | 3 | `domain/booking.ts`, `app/api/bookings/route.ts` | not a comparison; see below |
+| **Total** | v1 / v2 | | 604 s / 569 s | $1.67 / $1.89 | 0 / 0 | 6 / 13 | | |
+
+What the numbers say, honestly:
+
+1. **The speed hypothesis was not supported.** v2 was faster on A and slower on B and C; totals are within 6%. Cost was about 13% higher for v2.
+2. **"Human stops dominate" did not show up.** v1 needed zero "continue" prompts: each rule went green in one cycle, so "STOP after each cycle" cost nothing. This benchmark is headless and the tasks are small, so it cannot measure the waiting you feel interactively. Say so when learners reach step 2, and have them count real waits in an interactive session if they want that number.
+3. **Quality differed on task C, and a green suite hid it.** Both versions turned the two red tests green. A direct check against the real route (POST with the header `"  Alice@Example.COM "`) showed:
+   - v1 returned 201 with `createdByEmail` still `"  Alice@Example.COM "`: it validated the email in the domain but did not trim or lower-case it where it is stored. That breaks the spec ("trimmed… stored lower-case"), and the acceptance test cannot see it because the client re-parses the response. `alice` was correctly rejected.
+   - v2 parsed the identity at the route boundary with a new `MemberIdentitySchema` (trim, lower-case, valid email), inferred the type from it and removed the hand-written `MemberIdentity` interface. The header returned `alice@example.com`, and `alice` was rejected. It also changed more files than strictly necessary, a scope decision to discuss. Its schema allows an empty display name, which the spec forbids; that is for the next rule.
+   - So: v2 was more complete and closer to CLAUDE.md ("Zod parses requests", "do not hand-write a type a schema defines"), at 45% more cost on this task. Neither the speed numbers nor the passing tests would have shown the difference; the probe did.
+4. **v2 wrote about twice as many unit tests** (13 against 6), including some that v1 skipped (for example the corrected interval after reversing, and "too short beats not in the future"). More tests is not better by itself, but here the extra ones covered real interactions.
+5. **Boundary flips:** on A and B both versions' tests caught the flip. This is the check that decides whether "faster" is safe, and it passed for both.
+6. **The unreconciled CLAUDE.md did not stop v2.** It batched tests despite "NEVER write multiple tests before implementing". The conflict still has to be fixed in step 4 (Claude may follow either), but do not expect it to show as a failure.
+7. **Not captured:** my first harness stored only the first 1,800 characters of each report, so I cannot say whether v2 performed and reported its own flip check. The shipped harness (`bench/run-bench.py`) keeps the full reports; check this yourself, it is the key safeguard v2 adds.
+
+Use these as a reference, not as a verdict: one run per cell, small rules, and a model that already does well. Expect learners' numbers to differ, and that is fine as long as they trust the data over the plan.
 
 ### Step 6: Attack v2 with adversarial tasks (10 min)
 

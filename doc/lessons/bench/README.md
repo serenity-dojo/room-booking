@@ -35,7 +35,17 @@ unimplemented.
 
    This hard-resets to the bench setup commit and removes untracked files. Save your transcript and results first.
 
-## Running a task
+## Running a task automatically (optional)
+
+```bash
+python3 doc/lessons/bench/run-bench.py bench-a path/to/SKILL.md --label v1
+```
+
+It extracts the branch into a temporary directory with `git archive`, deletes the branch's old `.claude/commands`, installs the given skill as `.claude/skills/tdd/SKILL.md`, runs `/tdd` headlessly, sends "continue" if the rule is still red (counted as an intervention), times it from outside, and saves the full reports. Add `--setup-only` to check the starting state. Boundary flips are still done by hand.
+
+**Do not run benchmark tasks in `git worktree`s.** A worktree picks up the main checkout's `.claude/commands`, so the old model-invocable `tdd` command can run instead of the skill you are testing. Use isolated copies (what the script does) or fresh clones.
+
+## Running a task by hand
 
 - Start a fresh Claude Code session on the bench branch, run `/tdd "<rule text>"`, and record the metrics in `results-template.md`.
 - Do not tell the session it is a benchmark, and do not hint at the solution.
