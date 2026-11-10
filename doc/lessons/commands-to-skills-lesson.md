@@ -32,7 +32,9 @@ Learners can:
 | Reuse | Copy the file | Directory is portable: check in, share as a plugin, or keep in `~/.claude/skills` |
 | Testing | Manual | Can be evaluated (see the `skill-creator` skill) |
 
-Commands and skills are now the same mechanism: a command file still works, shows up in the `/` menu, and is listed to Claude as a skill (check your own session's skill list; `accept`, `discover` and `tdd` already appear there). If a skill and a command share a name, the skill wins. So migration is safe to do one at a time.
+Commands and skills are now the same mechanism: a command file still works, shows up in the `/` menu, and is listed to Claude as a skill (check your own session's skill list; `accept`, `discover` and `tdd` already appear there). If a skill and a command share a name, the skill wins (dry run: a `probe` command and a `probe` skill in the same project; `/probe` ran the skill). So migration is safe to do one at a time.
+
+> **Dry-run note:** in a headless session's init listing, command files appear only under `slash_commands`; migrated skills appear under both `skills` and `slash_commands`. Interactively, the commands were listed to Claude as skills; do not rely on the exact listing, check yours.
 
 ### A2. Advantages worth migrating for
 
@@ -131,6 +133,10 @@ Also decide `allowed-tools` for `discover`: add the question tool it relies on i
 
 **Check:** ask Claude in plain English "I've just got the overlap test passing, what's next?". Which skills does it mention or try to use? Compare with the table.
 
+**Dry-run result:** the user-only flag works. When asked to invoke a user-only skill, the Skill tool refuses with: `Skill tdd cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /tdd themselves`, and tells Claude not to replicate the workflow. A model-invocable skill (`review`) was invoked by "Can you look over my changes before I commit?".
+
+**Trap to demonstrate (and avoid):** the first time I tested this in a git worktree, `tdd` *was* invoked. The cause: the main checkout still had `.claude/commands/tdd.md`, and a worktree also picks up the main checkout's commands, which are model-invocable. An isolated copy refused correctly. So: **delete the old command (step 9), in every checkout you test from**, or the user-only flag can look broken.
+
 ### Step 4: Migrate `accept` and `discover`, then split `discover` (12 min)
 
 1. Move `accept` the same way as `tdd` (rename, add `name`, new description, `disable-model-invocation: true`).
@@ -149,6 +155,8 @@ Also decide `allowed-tools` for `discover`: add the question tool it relies on i
 4. Optional: add `example-spec.md` that points at `doc/specs/book-a-room.md` as the model of a finished spec, so new specs follow the house style (tables for independent inputs, no leftover Questions).
 
 **Check:** run `/discover "As a member I want to cancel a booking"`. Does it still ask questions one at a time with options? Does it refuse to save before approval?
+
+**Dry-run result:** the skill read `doc/specs/book-a-room.md`, then `quality-checks.md` and `output-format.md` (progressive disclosure works: they were read when the procedure pointed at them), produced a draft in house style, and did not save. Headless sessions have no question tool, so it listed the open questions at the end instead; the interactive one-at-a-time dropdown with `AskUserQuestion` was **not** exercised. Check it in a live session before teaching.
 
 **Teach:** the rule of thumb is that `SKILL.md` should read like a runbook (what, in what order). Reference material that is long, or needed only sometimes, goes in a sibling file.
 
@@ -285,6 +293,8 @@ A skill that does not fire, or fires wrongly, is a regression. For each skill wr
 For user-only skills, "should not fire" must hold even for requests that sound relevant. That is the invocation control working.
 
 ### C2. Behaviour parity (5 min)
+
+> **Dry-run note for `accept`:** on `section-8/start`, `/accept "Meetings must be at least 1 minute long"` correctly reports that the rule already has green tests and writes nothing, and the email rule's acceptance tests already exist (red). Do not use `accept` as a parity check here. Check only that it loads (it appears in the skill list and `/accept` starts by reading the spec), or run it on a new rule after a `/discover`. The stale-path fix did work in `tdd`: Claude explicitly noted that the code lives in `domain/`, not `src/domain`.
 
 Run each migrated skill against the same input you used for the old command (use the baseline outputs from step 2). The structure should match; wording differences are fine. Any structural difference is either a deliberate improvement (write it down) or a bug (fix it).
 
