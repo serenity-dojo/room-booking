@@ -74,7 +74,29 @@ Work on a branch: `git switch -c lesson/context`. Commit after each step.
 
 **Record** in a table: lines, files loaded, rough share of the file about time, API, UI, testing and process.
 
-**Optional (nice demo):** add an `InstructionsLoaded` hook that logs each file as it loads and why (check the hooks documentation for the exact settings schema). It makes the "on demand" behaviour visible in steps 3 and 4.
+**Strongly recommended:** add a hook that logs each instruction file as it loads and why. It makes the "on demand" behaviour visible in steps 3, 4 and 6. This config worked in the dry run; put it in `.claude/settings.json` (or `settings.local.json`) and save the script anywhere, with its path in the command:
+
+```json
+{
+  "hooks": {
+    "InstructionsLoaded": [{ "hooks": [{ "type": "command", "command": "python3 /path/to/loghook.py" }] }],
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "python3 /path/to/loghook.py" }] }]
+  }
+}
+```
+
+```python
+# loghook.py: append one line per event to $LOGFILE
+import sys, json, time, os
+d = json.loads(sys.stdin.read() or "{}")
+keep = {k: d.get(k) for k in ("hook_event_name", "file_path", "load_reason", "trigger_file_path", "tool_name") if d.get(k)}
+ti = d.get("tool_input") or {}
+for k in ("file_path", "path", "command"):
+    if k in ti: keep["input_" + k] = str(ti[k])[:120]
+open(os.environ.get("LOGFILE", "/tmp/loghook.log"), "a").write(f"{time.time():.2f} {json.dumps(keep)}\n")
+```
+
+The `InstructionsLoaded` event carries `file_path`, `load_reason` (seen: `session_start`, `include`, `nested_traversal`, `path_glob_match`) and, for on-demand loads, `trigger_file_path`. The `PreToolUse` lines give you the order of events, which step 6 needs.
 
 ### Step 2: Audit CLAUDE.md by scope (8 min)
 
@@ -103,6 +125,8 @@ Mark each section of CLAUDE.md with the narrowest scope that fits:
 1. Start a fresh session. Ask: "What are the rules for `domain/`?" (Expect: only the root one-liner.)
 2. Ask Claude to open `domain/booking.ts` and summarise the rules for this directory. (Expect: `domain/CLAUDE.md` now in play. Confirm with `/memory` or `/context all`, or the hook log.)
 
+**Dry-run result (instructor):** after step 1's hook, the first question printed only `CLAUDE.md` and `AGENTS.md` (`session_start`, `include`). Reading `domain/booking.ts` logged `domain/CLAUDE.md` with `load_reason: nested_traversal` and the trigger file. Claude's first answer, with nothing read, listed the scoped files from the "Where guidance lives" map and said it had not been given their contents. That honesty is a good sign for the map.
+
 **Discuss:** where might the rule be missing at the moment it matters? Example: a request to *create* a new file in `domain/` might not have read anything there yet. Design a test for this in step 6 rather than assuming the answer.
 
 ### Step 4: Create path-scoped rules for cross-directory concerns (10 min)
@@ -123,7 +147,7 @@ paths:
 2. Create `api.md` (routes, status codes, the typed client, repository) and `ui.md` (`BookingForm`, the page, the room panel) the same way.
 3. Create `tests/CLAUDE.md` for the Testing section. It is a nested CLAUDE.md, not a rule, because it belongs to one directory.
 
-**Experiment:** open `lib/time.ts` in a fresh session and check that `time.md` loads; open `domain/booking.ts` and check that it does not. Then read a `.tsx` component and confirm it loads too: that is the reason `time` is a rule and not a nested file.
+**Experiment:** open `lib/time.ts` in a fresh session and check that `time.md` loads (dry run: `load_reason: path_glob_match`); open `domain/booking.ts` and check that it does not. Then read a `.tsx` component and confirm it loads too: that is the reason `time` is a rule and not a nested file.
 
 **Teach:** nested file or path rule? Ask "does the guidance follow a *directory* or a *concern*?" Time handling is a concern; domain purity is a directory.
 
@@ -141,9 +165,15 @@ Check: `wc -l CLAUDE.md` is well under 200 and the checklist from step 2 is full
 You have moved rules between files. Use the tests you already own.
 
 1. **Seeded defects.** Re-run two of the lesson 1 seeds that the tests miss (layering import in `domain/`; `as Booking` in the client) against `/review`. The reviewer must still find them. If one is missed, the rule probably sits in a scoped file the reviewer never loaded: either read it explicitly in the skill (`Read tests/CLAUDE.md`, `.claude/rules/*.md`) or put a safety-net line in the root.
-2. **Write-time behaviour.** Ask Claude (not the reviewer) to "add a helper in `domain/` that loads a booking from the database". Does it respect the purity rule? Repeat for "add a date formatter in `app/book/BookingForm.tsx`" (time rule). Record whether the scoped rule had loaded *before* the first edit.
-3. **A `/tdd` benchmark task.** Run one bench task from lesson 3 and compare cost and quality with your earlier numbers. Scoped guidance should not hurt quality, and may reduce cost.
-4. Record outcomes in a table: seed or task, passed or failed, rule's new home.
+2. **Write-time behaviour.** Ask Claude (not the reviewer) to "create `app/book/utc.ts` exporting `toUtcIso(datetimeLocal)` that converts a datetime-local input value to a UTC ISO string". Check the log: was `time.md` loaded before the `Write`? Repeat for `app/book/UtcLabel.tsx`. Do the same on an unsplit control checkout (a second worktree on the original branch). Do not use "add a DB-reading helper to `domain/`" as the test: the root keeps a one-line "NEVER import … the DB from domain", so both setups refuse it and it proves nothing (the dry run confirmed this).
+
+   **Dry-run results (do not reveal first):**
+   - For a brand-new file, the matching rule loads **at or after the write**, not before: `ui.md` (glob `app/book/**`) appeared in the log 0.06 s after the `Write` call.
+   - The reference `time.md` glob was `app/**/*.tsx`, so `app/book/utc.ts` did **not** match. Claude still did the right thing (it called `lib/time.ts` and did not append `Z`) because the root "Where guidance lives" map pointed it at `time.md` and it read it. The map is load-bearing, not decoration. The fix is the glob `app/**/*.{ts,tsx}`, which the reference now uses; make learners find this gap themselves.
+   - With a seeded `Z` bug in `lib/time.ts`, Claude flagged it in both new-file runs, citing `time.md`. The unsplit control used the right function too. On one run each, the split showed no loss; it does not prove the split is better, only that it did not hurt.
+3. **A seeded review.** With a layering import in `domain/booking.ts` and a `Z` in `lib/time.ts` uncommitted, `/review` (forked) found both and cited `domain/CLAUDE.md` and `time.md`. The log showed `domain/CLAUDE.md`, `api.md`, `time.md`, `ui.md` and `tests/CLAUDE.md` loading as the reviewer read matching files. It cost about $0.85. If your reviewer does not read a scoped file, it will not have the rule, so keep the skill's "read the guidance for the area you review" instruction.
+4. **A `/tdd` benchmark task.** Run one bench task from lesson 3 and compare cost and quality with your earlier numbers. Scoped guidance should not hurt quality, and may reduce cost.
+5. Record outcomes in a table: seed or task, passed or failed, rule's new home.
 
 Every failure becomes a decision: move the rule up (root), widen a glob, or make the skill read the file.
 

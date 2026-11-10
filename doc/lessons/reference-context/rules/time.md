@@ -1,7 +1,7 @@
 ---
 paths:
   - "lib/time.ts"
-  - "app/**/*.tsx"
+  - "app/**/*.{ts,tsx}"
   - "tests/time.test.ts"
   - "tests/**/*.test.tsx"
   - "e2e/**/*.ts"
