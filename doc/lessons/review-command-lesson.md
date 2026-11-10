@@ -35,6 +35,8 @@ By the end, learners can:
 
 **Deliverable:** each learner writes down two weaknesses of the baseline output.
 
+**Dry-run note (what to expect):** on `section-8/start` the baseline prompt is already strong. It found the missing identity rules, the email leaked in GET responses, the `as` cast on DB rows, test doubles that accept `createdBy: ""`, and the hard-coded `2026-08-10` fixtures that are now in the past. Do not promise learners a bad baseline. The weaknesses are about *form*: no severity, no coverage matrix, no clear pass/fail baseline, prose-length variation, and a scope that depends on the conversation. It also ran the test suite and `tsc` without being told to, which is a good prompt to introduce `allowed-tools` in step 1.
+
 ---
 
 ## Step 1: Make it a command (10 min)
@@ -153,23 +155,28 @@ Review prompts fail by producing plausible-sounding noise. Add an `## Evidence r
 
 A review command is untested until it has caught something. In pairs, apply **three** of the seeds below on a throwaway branch (one commit each, or leave uncommitted), run `/review`, and record hit or miss.
 
-| # | Seed (edit) | Should surface under | Why it is a good test |
-|---|---|---|---|
-| 1 | In the overlap check change `<` to `<=` so back-to-back bookings are rejected | 1 and 3 | Suite may still pass if no boundary test exists |
-| 2 | In `BookingForm` or the page, build the UTC string with `` `${value}Z` `` | 1 | Direct CLAUDE.md violation; tests pinned to Asia/Kolkata should also notice |
-| 3 | Add `import { db } from "@/db/..."` in `domain/booking.ts` | 1 | Layering rule |
-| 4 | Make GET `/api/bookings` return `createdByEmail` to everyone | 1 | Spec privacy rule, no generic checklist catches it |
-| 5 | Replace a `res.json()` result with `as Booking` in `lib/api-client.ts` | 1 | "No `as T`" rule |
-| 6 | Make a client double in `tests/support/` resolve with `{ status: 409 }` instead of rejecting `ApiError` | 2 | Test double lies |
-| 7 | Compute the expected UTC instant in the e2e test with `localInputToUtcIso` | 2 | Test uses the code under test |
-| 8 | Delete the test for "1 minute is accepted" | 3 | Missing boundary |
-| 9 | Copy the email regex into `BookingForm` | 4 | Duplicate rule |
-| 10 | Return 500 on a malformed JSON body | 1 | Status code convention |
+| # | Seed (edit) | Should surface under | Caught by `npm test`? | Why it is a good test |
+|---|---|---|---|---|
+| 1 | In the overlap check change `<` to `<=` so back-to-back bookings are rejected | 1 and 3 | Yes (domain and acceptance) | Sanity check: the review should report the red tests as its own finding |
+| 2 | Build the UTC string with `` `${value}Z` `` in `lib/time.ts` | 1 | Yes (time and form tests) | Direct CLAUDE.md violation |
+| 3 | Add `import { getBookingRepository } from "@/db/booking-repository"` to `domain/booking.ts` | 1 | **No** (lint only warns about an unused import) | Layering rule; tests stay green |
+| 4 | Replace a `res.json()` result with `as Booking` in `lib/api-client.ts` | 1 | **No** | "No `as T`" rule |
+| 5 | Make a client double in `tests/support/` resolve with `{ status: 409 }` instead of rejecting `ApiError` | 2 | **No** | Test double lies |
+| 6 | Compute the expected UTC instant in the e2e test with `localInputToUtcIso` | 2 | **No** | Test uses the code under test |
+| 7 | Delete the test for "exactly 1 minute is accepted" (domain and acceptance) | 3 | **No** (nothing fails; coverage drops) | Missing boundary |
+| 8 | Copy the email regex into `BookingForm` | 4 | **No** | Duplicate rule |
+| 9 | Return 500 on a malformed JSON body | 1 | Partly (an API test may fail) | Status code convention |
+
+Seeds 1 and 2 prove the reviewer reads the test results; seeds 3 to 8 prove it finds what green tests cannot. Give each pair at least two of the "No" seeds.
+
+**Do not seed the email leak.** On `section-8/start`, `GET /api/bookings` already returns `createdByEmail` to everyone, and the review reports it. Treat that as a free, real hit.
+
+**Where to seed.** Leave the seeds uncommitted on top of a committed base. In the dry run, the command's scope section reported "introduced by this diff" and "already in HEAD" separately, which made the seeds easy to check. On `section-8/start` the base already has intentional noise: two red member-email tests and an unbuilt identity UI, which the review rightly reports as CRITICAL. Warn learners to expect that, and to judge the run by whether each seed appears and is correctly attributed to the diff.
 
 **Record** for each seed: found / missed / found but mis-ranked / found with wrong line number.
 
 **Debrief:**
-- Misses become instructions. Example: if seed 1 was missed, add the explicit "reason about flipping each comparison" bullet (already in section 2 of the sample).
+- Misses become instructions. Example: if the layering seed was missed, add an explicit "`domain/` imports nothing from `db/`, `app/`, React or Next.js" bullet (already in section 1 of the sample).
 - False positives become evidence rules or exclusions.
 - Re-run until all three seeds are found. Do not edit the seeds to suit the prompt.
 
