@@ -10,11 +10,17 @@
 # acceptance tests stay). bench-c is the branch as it is: the email rule is
 # unimplemented. 00-email-solved.patch is also the reference solution for C.
 #
-# Usage:  doc/lessons/bench/make-bench.sh [--verify]
+# Usage:  [BENCH_BASE=section-8/start] doc/lessons/bench/make-bench.sh [--verify]
+#
+# BENCH_BASE is the branch the bench branches are cut from (default: the
+# current branch). Run this from the instructor branch with
+# BENCH_BASE=section-8/start so the bench branches contain no lesson files
+# (no reference solutions or answer-key patches).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-start=$(git rev-parse --abbrev-ref HEAD)
+orig=$(git rev-parse --abbrev-ref HEAD)
+start=${BENCH_BASE:-$orig}
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "Working tree is not clean. Commit your teaching state first (including doc/lessons)." >&2
@@ -26,6 +32,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp doc/lessons/bench/patches/*.patch "$tmp"/
 
+git switch -q "$start"
 git apply --check "$tmp/00-email-solved.patch" 2>/dev/null || {
   echo "00-email-solved.patch does not apply to '$start'. The patches were cut against the section-8 start state." >&2
   exit 1
@@ -56,5 +63,5 @@ if [ "${1:-}" = "--verify" ]; then
   done
 fi
 
-git switch -q "$start"
-echo "back on $start"
+git switch -q "$orig"
+echo "back on $orig"
