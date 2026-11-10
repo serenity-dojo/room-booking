@@ -18,11 +18,11 @@ unimplemented.
 
 ## Instructor setup
 
-1. Commit your teaching state, including `doc/lessons/`. The script refuses to run on a dirty tree, and the patches were cut against the section-8 start state (the script checks this).
-2. Create the branches:
+1. Be on `section-8/instructor` with a clean tree. The script refuses to run on a dirty tree, and the patches were cut against the `section-8/start` code (the script checks this).
+2. Create the branches from `section-8/start` so they contain no lesson files (no answer keys):
 
    ```bash
-   doc/lessons/bench/make-bench.sh --verify
+   BENCH_BASE=section-8/start doc/lessons/bench/make-bench.sh --verify
    ```
 
    `--verify` runs the suite on each branch and prints the pass/fail summary. Expected: A `1 failed`, B `2 failed`, C `2 failed`. If it prints no summary, run `npm test` yourself on each branch.

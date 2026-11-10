@@ -26,10 +26,20 @@ The same idea repeats at each level: **a prompt is only trustworthy once you hav
 - Git comfort: branches, `git diff`, `git reset --hard`, `git mv`.
 - Playwright is **not** needed for the lessons.
 
+## Branches
+
+| Branch | Contains | Who uses it |
+|---|---|---|
+| `section-8/start` | The booking feature with the member-email rule unimplemented; **no** lesson files | Learners start here (`git switch -c lesson/<name>` from it) |
+| `section-8/instructor` | `section-8/start` plus `doc/lessons/` (plans, reference solutions, bench patches and scripts) | Instructor only |
+| `bench-a`, `bench-b`, `bench-c` | `section-8/start` plus one benchmark setup, no lesson files | Lesson 3; recreate with `BENCH_BASE=section-8/start doc/lessons/bench/make-bench.sh` |
+
+Keep `section-8/instructor` out of any remote learners can read.
+
 ## Instructor preparation
 
 Before lesson 1:
-- Commit the teaching state on a branch, including `doc/lessons/`. Several lessons need a clean working tree.
+- Work from `section-8/instructor`; give learners `section-8/start`. Several lessons need a clean working tree.
 - Read the sample solution files but keep them hidden:
   - `review-command.sample.md` (lesson 1)
   - `reference-skills/` (lesson 2)
@@ -37,7 +47,7 @@ Before lesson 1:
 - Prepare the seed-defect cheat sheet in lesson 1 step 8.
 
 Before lesson 3:
-- Build the benchmark branches: `doc/lessons/bench/make-bench.sh --verify` (see `bench/README.md`). Expected red counts: A 1, B 2, C 2.
+- Build the benchmark branches: `BENCH_BASE=section-8/start doc/lessons/bench/make-bench.sh --verify` (see `bench/README.md`). Expected red counts: A 1, B 2, C 2.
 - Print or share `bench/results-template.md`.
 
 ## Files in this folder
