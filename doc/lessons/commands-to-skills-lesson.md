@@ -261,7 +261,7 @@ Expected hits to deal with (line numbers may drift):
 | Where in CLAUDE.md | Problem | Edit to make |
 |---|---|---|
 | "Spec-Driven workflow": "The `/discover` slash command (defined in `.claude/commands/discover.md`)..." | Points at a file that no longer exists | Say `/discover` is a skill defined in `.claude/skills/discover/SKILL.md` |
-| Development Process, Step 1 ("Run /discover") | Fine as is, but the surrounding steps do not name their skills | Keep; use it as the pattern for the next three rows |
+| Development Process, Step 1 ("Run /discover"): "Save draft spec to doc/specs/. STOP. User reviews…" | The "save draft" line contradicts the `discover` skill, which writes nothing until the spec is approved (the interactive dry run saved early because of this line) | Reword to "Present the spec; after approval, save it to doc/specs/ and STOP. The user then reviews and annotates it." Keep the skill pointer, and use it as the pattern for the next three rows |
 | Step 2 (Acceptance Test) | No mention of `/accept` | Add "Run /accept for the next rule" |
 | Step 3 (TDD) | No mention of `/tdd` | Add "Run /tdd for each behaviour" |
 | Step 4 (Review) | No mention of `/review`, though that is what it now automates | Add "Run /review. It is read-only; act on its findings yourself, then update CLAUDE.md with the conventions it proposes" |
