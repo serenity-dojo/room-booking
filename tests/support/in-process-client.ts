@@ -15,6 +15,16 @@ async function routeFetch(input: string, init?: RequestInit): Promise<Response> 
   }
 }
 
-export { ApiError } from "@/lib/api-client";
 export const { createBooking, listBookingsForRoom } =
   createApiClient(routeFetch);
+
+/**
+ * A client whose requests reach the route without any identity headers, like a
+ * bare API caller. The typed client always sends an identity.
+ */
+export const anonymousClient = createApiClient((input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.delete("X-Member-Email");
+  headers.delete("X-Member-Name");
+  return routeFetch(input, { ...init, headers });
+});

@@ -1,13 +1,13 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BookingClient } from "@/app/book/BookingForm";
-import type { Booking } from "@/domain/booking";
+import type { Booking, MemberIdentity } from "@/domain/booking";
 import { ApiError } from "@/lib/api-client";
 
 type BookingInput = Parameters<BookingClient["createBooking"]>[0];
 
 export function bookingFor(input: BookingInput): Booking {
-  return { id: "new-booking", createdBy: "", ...input };
+  return { id: "new-booking", createdBy: "Alice Chen", ...input };
 }
 
 /** A client double that records every call and settles with `outcome`. */
@@ -16,13 +16,15 @@ export function recordingClient(
     bookingFor(input)
 ) {
   const calls: BookingInput[] = [];
+  const identities: MemberIdentity[] = [];
   const client: BookingClient = {
-    createBooking(input) {
+    createBooking(input, identity) {
       calls.push(input);
+      identities.push(identity);
       return outcome(input);
     },
   };
-  return { client, calls };
+  return { client, calls, identities };
 }
 
 /** An outcome that rejects the way the real client does for an error response. */
@@ -31,6 +33,11 @@ export function failsWith(status: number, body: unknown = null) {
     throw new ApiError(status, body);
   };
 }
+
+export const ALICE: MemberIdentity = {
+  email: "alice@example.com",
+  name: "Alice Chen",
+};
 
 export function deferred<T>() {
   let resolve: (value: T) => void = () => {};
@@ -43,13 +50,11 @@ export function deferred<T>() {
 export async function fillBookingForm({
   start = "2026-08-10T09:00",
   end = "2026-08-10T10:00",
-  name = "Alice Chen",
-}: { start?: string; end?: string; name?: string } = {}) {
+}: { start?: string; end?: string } = {}) {
   fireEvent.change(screen.getByLabelText("Start"), {
     target: { value: start },
   });
   fireEvent.change(screen.getByLabelText("End"), { target: { value: end } });
-  await userEvent.type(screen.getByLabelText("Your name"), name);
 }
 
 export async function submitBookingForm() {

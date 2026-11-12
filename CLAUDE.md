@@ -43,6 +43,20 @@ Zod parses requests (route handlers), responses (`lib/api-client.ts` parses with
 `BookingSchema`) and database rows (the repository). No `as T` casts on data that came
 from outside the type system. Text fields are trimmed in the schema (`createdBy`).
 
+### Member identity
+
+A member's email is their id; `createdBy` is the display name, a label only.
+`MemberIdentitySchema` (domain) is the one definition: email trimmed, lower-cased and
+validated; name trimmed and non-empty. The identity travels in the `X-Member-Email` and
+`X-Member-Name` request headers (names in `lib/identity-headers.ts`), percent-encoded by
+`lib/api-client.ts` and decoded in the route. One header without the other, bad encoding
+or an invalid value is a 400, and so is a request with no identity at all. `BookingRequestSchema`
+is what a body may contain: the creator (name and email) never comes from it; a creator in the
+body is dropped. The client's `createBooking(input, identity)` requires the identity.
+Other members see a creator by display name only: GET returns `PublicBooking`
+(`toPublicBooking`, no `createdByEmail`); only the POST response, to the creator, carries the email.
+This is a stub: the server trusts the headers (no real auth).
+
 ### Rooms
 
 `domain/rooms.ts` is the only list of rooms. `roomId` is validated against it:
@@ -83,6 +97,9 @@ bookings in chronological order, each with its own date; it is not a "today" vie
 - `tests/acceptance/` — one `describe` per spec rule (named with the rule text), one `it` per
   example, through the typed client. They run in-process (no HTTP), via
   `tests/support/in-process-client.ts`. Reset state with `resetBookingRepository()` in `beforeEach`.
+- Acceptance files nest `describe(feature)` → `describe(rule text)` → `it("the one where …")`. Edge
+  cases go in the unit, api or db tests, not acceptance. Shared date helper: `tests/support/dates.ts`.
+  `anonymousClient` (in-process-client) sends no identity headers, for the "no identity" example.
 - `tests/domain/` — domain unit tests with an in-memory repository and fake timers
   (`vi.setSystemTime`). Any rule that depends on "now" must use a controlled clock.
 - `tests/api/`, `tests/db/`, `tests/api-client.test.ts` — route, repository and client edge cases.
@@ -112,8 +129,10 @@ the SQLite repository (in-memory, kept on `globalThis` so it survives dev hot re
 `/api/bookings` (POST, GET), and the booking UI at `/book` (`/` redirects there).
 
 Not built, and not in any spec yet: opening hours, bookable days, cancellation, rooms
-with their own timezones, authentication. `createdBy` is a free-text, trimmed name with no
-identity model; decide what identifies a member before building cancellation.
+with their own timezones, authentication. Member identity is being built rule by rule (see
+`doc/specs/book-a-room.md`): the email, creator-from-identity and display-name-only rules are done;
+remembering the member in the browser is not.
+Until then the form has plain "Your name" and "Your email" fields, sent as the identity.
 Persistence is in-memory only. `src/` is empty.
 
 ## Development Process

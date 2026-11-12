@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { Booking } from "@/domain/booking";
+import type { Booking, MemberIdentity } from "@/domain/booking";
 import type { Room, RoomId } from "@/domain/rooms";
 import { ApiError, type ApiClient } from "@/lib/api-client";
 import {
@@ -16,6 +16,7 @@ interface BookingFormProps {
   rooms: readonly Room[];
   bookings: Booking[];
   client: BookingClient;
+  member: MemberIdentity;
 }
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
@@ -38,11 +39,11 @@ export default function BookingForm({
   rooms,
   bookings,
   client,
+  member,
 }: BookingFormProps) {
   const [selectedRoomId, setSelectedRoomId] = useState<RoomId | "">(rooms[0]?.id ?? "");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
-  const [createdBy, setCreatedBy] = useState("");
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,19 +63,20 @@ export default function BookingForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (isSubmitting) return;
-    const trimmedCreatedBy = createdBy.trim();
-    if (!selectedRoomId || !startTime || !endTime || !trimmedCreatedBy) {
+    if (!selectedRoomId || !startTime || !endTime) {
       setError("Please fill in all fields.");
       return;
     }
     setIsSubmitting(true);
     try {
-      await client.createBooking({
-        roomId: selectedRoomId,
-        startTime: localInputToUtcIso(startTime),
-        endTime: localInputToUtcIso(endTime),
-        createdBy: trimmedCreatedBy,
-      });
+      await client.createBooking(
+        {
+          roomId: selectedRoomId,
+          startTime: localInputToUtcIso(startTime),
+          endTime: localInputToUtcIso(endTime),
+        },
+        member
+      );
       clearMessages();
       setConfirmation("Room booked.");
     } catch (error) {
@@ -144,20 +146,7 @@ export default function BookingForm({
             />
           </label>
 
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-semibold text-slate-500">
-              Your name
-            </span>
-            <input
-              type="text"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900"
-              value={createdBy}
-              onChange={(event) => {
-                setCreatedBy(event.target.value);
-                clearMessages();
-              }}
-            />
-          </label>
+          <p className="text-sm text-slate-500">Booking as {member.name}</p>
 
           {error && (
             <p role="alert" className="text-sm text-red-600">

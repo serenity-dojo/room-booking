@@ -4,27 +4,29 @@ import {
   BookingRuleViolationError,
   BookingRequestSchema,
   ListBookingsQuerySchema,
+  MemberIdentitySchema,
   createBooking,
-  type MemberIdentity,
+  toPublicBooking,
 } from "@/domain/booking";
 import { isRoomId } from "@/domain/rooms";
 import { getBookingRepository } from "@/db/booking-repository";
+import { MEMBER_EMAIL_HEADER, MEMBER_NAME_HEADER } from "@/lib/identity-headers";
 
 type IdentityHeaders =
   | { kind: "none" }
   | { kind: "incomplete" }
   | { kind: "malformed" }
-  | { kind: "present"; identity: MemberIdentity };
+  | { kind: "present"; raw: { email: string; name: string } };
 
 function readIdentity(request: Request): IdentityHeaders {
-  const email = request.headers.get("X-Member-Email");
-  const name = request.headers.get("X-Member-Name");
+  const email = request.headers.get(MEMBER_EMAIL_HEADER);
+  const name = request.headers.get(MEMBER_NAME_HEADER);
   if (email === null && name === null) return { kind: "none" };
   if (email === null || name === null) return { kind: "incomplete" };
   try {
     return {
       kind: "present",
-      identity: {
+      raw: {
         email: decodeURIComponent(email),
         name: decodeURIComponent(name),
       },
@@ -43,9 +45,19 @@ export async function POST(request: Request) {
     );
   }
   const identityHeaders = readIdentity(request);
+  if (identityHeaders.kind === "none") {
+    return NextResponse.json(
+      {
+        error: `Member identity is required: send ${MEMBER_EMAIL_HEADER} and ${MEMBER_NAME_HEADER}`,
+      },
+      { status: 400 }
+    );
+  }
   if (identityHeaders.kind === "incomplete") {
     return NextResponse.json(
-      { error: "Both X-Member-Email and X-Member-Name are required" },
+      {
+        error: `Both ${MEMBER_EMAIL_HEADER} and ${MEMBER_NAME_HEADER} are required`,
+      },
       { status: 400 }
     );
   }
@@ -55,13 +67,20 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  const identity =
-    identityHeaders.kind === "present" ? identityHeaders.identity : undefined;
-  const parsed = BookingRequestSchema.safeParse(
-    identity && typeof body === "object" && body !== null
-      ? { ...body, createdBy: identity.name }
-      : body
-  );
+  const parsedIdentity = MemberIdentitySchema.safeParse(identityHeaders.raw);
+  if (!parsedIdentity.success) {
+    return NextResponse.json(
+      {
+        error: `Invalid member identity: ${parsedIdentity.error.issues
+          .map((issue) => issue.message)
+          .join("; ")}`,
+        issues: parsedIdentity.error.issues,
+      },
+      { status: 400 }
+    );
+  }
+  const identity = parsedIdentity.data;
+  const parsed = BookingRequestSchema.safeParse(body);
 
   if (!parsed.success) {
     return NextResponse.json(
@@ -73,7 +92,8 @@ export async function POST(request: Request) {
   try {
     const booking = createBooking(getBookingRepository(), {
       ...parsed.data,
-      createdByEmail: identity?.email,
+      createdBy: identity.name,
+      createdByEmail: identity.email,
     });
     return NextResponse.json(booking, { status: 201 });
   } catch (error) {
@@ -107,6 +127,8 @@ export async function GET(request: Request) {
     );
   }
 
-  const bookings = getBookingRepository().findByRoom(query.data.roomId);
+  const bookings = getBookingRepository()
+    .findByRoom(query.data.roomId)
+    .map(toPublicBooking);
   return NextResponse.json(bookings, { status: 200 });
 }

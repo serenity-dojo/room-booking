@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 // A datetime-local value is wall-clock time with no zone, so the slot is built
 // as a calendar label (UTC getters are used only as calendar arithmetic) and
 // typed into the browser as-is. The browser's zone is set in playwright.config.
@@ -47,4 +49,14 @@ export function randomFutureSlot(durationMinutes = 60) {
 
 export function uniqueName(label: string): string {
   return `${label} ${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
+}
+
+/** The stub identity the journeys book as (the server trusts it; no login). */
+export const EMAIL = "playwright@example.com";
+
+/** Answers the "Who are you?" prompt a first-time visitor sees. */
+export async function identify(page: Page, name: string, email = EMAIL) {
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Your email").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
 }

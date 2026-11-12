@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createBooking, listBookingsForRoom } from "../support/in-process-client";
 import { resetBookingRepository } from "@/db/booking-repository";
+import { tomorrowAt } from "../support/dates";
 
-function tomorrowAt(hour: number, minute = 0): string {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  date.setHours(hour, minute, 0, 0);
-  return date.toISOString();
-}
+const ALICE = { email: "alice@example.com", name: "Alice Chen" };
+const BOB = { email: "bob@example.com", name: "Bob Ndlovu" };
+const CAROL = { email: "carol@example.com", name: "Carol Diaz" };
 
 describe("Must reserve the room for the requested time slot when the booking is created", () => {
   beforeEach(() => {
@@ -22,25 +20,31 @@ describe("Must reserve the room for the requested time slot when the booking is 
       roomId: "boardroom",
       startTime,
       endTime,
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     expect(created.id).toBeTruthy();
     expect(created).toMatchObject({
       roomId: "boardroom",
       startTime,
       endTime,
-      createdBy: "alice@example.com",
+      createdBy: "Alice Chen",
     });
 
     const bookingsForRoom = await listBookingsForRoom("boardroom");
 
-    expect(bookingsForRoom).toContainEqual(created);
+    // The listing is the public view: the same booking without the creator's email.
+    expect(bookingsForRoom).toContainEqual({
+      id: created.id,
+      roomId: "boardroom",
+      startTime,
+      endTime,
+      createdBy: "Alice Chen",
+    });
   });
 
   it("rejects a booking request that is missing required fields", async () => {
     await expect(
-      createBooking({ roomId: "boardroom" } as never)
+      createBooking({ roomId: "boardroom" } as never, ALICE)
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -50,8 +54,7 @@ describe("Must reserve the room for the requested time slot when the booking is 
         roomId: "no-such-room" as never,
         startTime: tomorrowAt(14),
         endTime: tomorrowAt(15),
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -60,8 +63,7 @@ describe("Must reserve the room for the requested time slot when the booking is 
       roomId: "boardroom",
       startTime: tomorrowAt(14),
       endTime: tomorrowAt(15),
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     const bookingsForRoomB = await listBookingsForRoom("room-b");
 
@@ -79,16 +81,14 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
       roomId: "boardroom",
       startTime: tomorrowAt(14),
       endTime: tomorrowAt(15),
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     await expect(
       createBooking({
         roomId: "boardroom",
         startTime: tomorrowAt(14, 30),
         endTime: tomorrowAt(15, 30),
-        createdBy: "bob@example.com",
-      })
+      }, BOB)
     ).rejects.toMatchObject({ status: 409 });
   });
 
@@ -105,15 +105,13 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
         roomId: "boardroom",
         startTime: tomorrowAt(14),
         endTime: tomorrowAt(15),
-        createdBy: "alice@example.com",
-      });
+      }, ALICE);
 
       const attempt = createBooking({
         roomId: "boardroom",
         startTime: tomorrowAt(start[0], start[1]),
         endTime: tomorrowAt(end[0], end[1]),
-        createdBy: "bob@example.com",
-      });
+      }, BOB);
 
       if (outcome === "rejected") {
         await expect(attempt).rejects.toMatchObject({ status: 409 });
@@ -134,16 +132,14 @@ describe("Overlap is checked per room only", () => {
       roomId: "boardroom",
       startTime: tomorrowAt(14),
       endTime: tomorrowAt(15),
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     await expect(
       createBooking({
         roomId: "room-b",
         startTime: tomorrowAt(14),
         endTime: tomorrowAt(15),
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).resolves.toMatchObject({ roomId: "room-b" });
   });
 });
@@ -159,8 +155,7 @@ describe("Meetings must be at least 1 minute long", () => {
         roomId: "boardroom",
         startTime: tomorrowAt(15),
         endTime: tomorrowAt(15),
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -170,8 +165,7 @@ describe("Meetings must be at least 1 minute long", () => {
         roomId: "boardroom",
         startTime: tomorrowAt(15, 0),
         endTime: tomorrowAt(15, 1),
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).resolves.toMatchObject({ roomId: "boardroom" });
   });
 });
@@ -186,8 +180,7 @@ describe("If the end time is not after the start time then reverse the times whe
       roomId: "boardroom",
       startTime: tomorrowAt(15, 30),
       endTime: tomorrowAt(15, 0),
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     expect(created.startTime).toBe(tomorrowAt(15, 0));
     expect(created.endTime).toBe(tomorrowAt(15, 30));
@@ -198,16 +191,14 @@ describe("If the end time is not after the start time then reverse the times whe
       roomId: "boardroom",
       startTime: tomorrowAt(15, 0),
       endTime: tomorrowAt(16, 0),
-      createdBy: "alice@example.com",
-    });
+      }, ALICE);
 
     await expect(
       createBooking({
         roomId: "boardroom",
         startTime: tomorrowAt(15, 30),
         endTime: tomorrowAt(15, 0),
-        createdBy: "bob@example.com",
-      })
+      }, BOB)
     ).rejects.toMatchObject({ status: 409 });
   });
 });
@@ -226,8 +217,7 @@ describe("Must reject a booking whose start time is not in the future", () => {
         roomId: "boardroom",
         startTime,
         endTime,
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -240,8 +230,7 @@ describe("Must reject a booking whose start time is not in the future", () => {
         roomId: "boardroom",
         startTime: futureTime,
         endTime: pastTime,
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -254,8 +243,7 @@ describe("Must reject a booking whose start time is not in the future", () => {
         roomId: "boardroom",
         startTime,
         endTime,
-        createdBy: "alice@example.com",
-      })
+      }, ALICE)
     ).resolves.toMatchObject({ roomId: "boardroom" });
   });
 });
@@ -270,16 +258,16 @@ describe("Must record which room and which member created each booking", () => {
       roomId: "room-c",
       startTime: tomorrowAt(9),
       endTime: tomorrowAt(10),
-      createdBy: "carol@example.com",
-    });
+      }, CAROL);
 
     const bookingsForRoom = await listBookingsForRoom("room-c");
     const found = bookingsForRoom.find((booking) => booking.id === created.id);
 
     expect(found).toMatchObject({
       roomId: "room-c",
-      createdBy: "carol@example.com",
+      createdBy: "Carol Diaz",
     });
+    expect(created.createdByEmail).toBe("carol@example.com");
   });
 });
 
@@ -292,18 +280,14 @@ describe("Booking requests are validated at the API boundary", () => {
     roomId: "boardroom" as const,
     startTime: tomorrowAt(14),
     endTime: tomorrowAt(15),
-    createdBy: "alice@example.com",
-  });
-
-  it("rejects a whitespace-only creator", async () => {
-    await expect(
-      createBooking({ ...valid(), createdBy: "   " })
-    ).rejects.toMatchObject({ status: 400 });
   });
 
   it("rejects a start time with a UTC offset instead of Z", async () => {
     await expect(
-      createBooking({ ...valid(), startTime: "2099-01-01T09:00:00+05:30" })
+      createBooking(
+        { ...valid(), startTime: "2099-01-01T09:00:00+05:30" },
+        ALICE
+      )
     ).rejects.toMatchObject({ status: 400 });
   });
 
@@ -311,7 +295,7 @@ describe("Booking requests are validated at the API boundary", () => {
     "rejects a non-ISO start time: %s",
     async (startTime) => {
       await expect(
-        createBooking({ ...valid(), startTime })
+        createBooking({ ...valid(), startTime }, ALICE)
       ).rejects.toMatchObject({ status: 400 });
     }
   );

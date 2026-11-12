@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectedUtcInstant, randomFutureSlot, uniqueName } from "./support";
+import { expectedUtcInstant, identify, randomFutureSlot, uniqueName } from "./support";
 
 test("books a room and sees it appear in the room's schedule", async ({
   page,
@@ -10,10 +10,10 @@ test("books a room and sees it appear in the room's schedule", async ({
   await page.goto("/");
   await expect(page).toHaveURL(/\/book$/);
 
+  await identify(page, createdBy);
   await page.getByLabel("Room").selectOption({ label: "Room B" });
   await page.getByLabel("Start").fill(start);
   await page.getByLabel("End").fill(end);
-  await page.getByLabel("Your name").fill(createdBy);
   const bookingRequest = page.waitForRequest(
     (request) =>
       request.method() === "POST" && request.url().endsWith("/api/bookings")

@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   BookingSchema,
+  PublicBookingSchema,
   type Booking,
   type CreateBookingInput,
   type MemberIdentity,
+  type PublicBooking,
 } from "@/domain/booking";
+import { MEMBER_EMAIL_HEADER, MEMBER_NAME_HEADER } from "./identity-headers";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -43,19 +46,16 @@ export function createApiClient(fetchImpl?: FetchLike) {
 
   return {
     async createBooking(
-      input: Omit<CreateBookingInput, "createdBy" | "createdByEmail"> &
-        Partial<Pick<CreateBookingInput, "createdBy">>,
-      identity?: MemberIdentity
+      input: Omit<CreateBookingInput, "createdBy" | "createdByEmail">,
+      identity: MemberIdentity
     ): Promise<Booking> {
       return parseOrThrow(
         await send("/api/bookings", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(identity && {
-              "X-Member-Email": encodeURIComponent(identity.email),
-              "X-Member-Name": encodeURIComponent(identity.name),
-            }),
+            [MEMBER_EMAIL_HEADER]: encodeURIComponent(identity.email),
+            [MEMBER_NAME_HEADER]: encodeURIComponent(identity.name),
           },
           body: JSON.stringify(input),
         }),
@@ -63,10 +63,10 @@ export function createApiClient(fetchImpl?: FetchLike) {
       );
     },
 
-    async listBookingsForRoom(roomId: string): Promise<Booking[]> {
+    async listBookingsForRoom(roomId: string): Promise<PublicBooking[]> {
       return parseOrThrow(
         await send(`/api/bookings?roomId=${encodeURIComponent(roomId)}`),
-        z.array(BookingSchema)
+        z.array(PublicBookingSchema)
       );
     },
   };

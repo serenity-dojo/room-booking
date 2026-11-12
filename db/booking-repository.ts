@@ -24,6 +24,16 @@ function createDb(): Database.Database {
   return db;
 }
 
+// SQLite stores a missing email as NULL; the domain models it as absent.
+const BookingRowsSchema = z.array(
+  BookingSchema.extend({
+    createdByEmail: z
+      .string()
+      .nullable()
+      .transform((email) => email ?? undefined),
+  })
+);
+
 class SqliteBookingRepository implements BookingRepository {
   constructor(private readonly db: Database.Database) {}
 
@@ -45,12 +55,7 @@ class SqliteBookingRepository implements BookingRepository {
          FROM bookings WHERE roomId = ?`
       )
       .all(roomId);
-    return z.array(BookingSchema).parse(
-      (rows as { createdByEmail: string | null }[]).map((row) => ({
-        ...row,
-        createdByEmail: row.createdByEmail ?? undefined,
-      }))
-    );
+    return BookingRowsSchema.parse(rows);
   }
 }
 

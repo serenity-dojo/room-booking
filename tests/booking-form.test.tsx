@@ -6,6 +6,7 @@ import BookingForm, { type BookingClient } from "@/app/book/BookingForm";
 import type { Booking } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import {
+  ALICE,
   bookingFor,
   deferred,
   failsWith,
@@ -26,6 +27,7 @@ function renderForm(
       rooms={rooms}
       bookings={bookings}
       client={client}
+      member={ALICE}
     />
   );
 }
@@ -147,20 +149,25 @@ describe("BookingForm submitting", () => {
         roomId: "boardroom",
         startTime: "2026-08-10T03:30:00.000Z",
         endTime: "2026-08-10T04:30:00.000Z",
-        createdBy: "Alice Chen",
       },
     ]);
   });
 
-  it("trims leading and trailing whitespace from the name before sending it", async () => {
-    const { client, calls } = recordingClient();
+  it("sends the remembered member as the identity, not in the booking details", async () => {
+    const { client, identities } = recordingClient();
     renderForm(client);
 
-    await fillBookingForm({ name: "  Alice Chen  " });
+    await fillBookingForm();
     await submitBookingForm();
     await screen.findByRole("status");
 
-    expect(calls).toMatchObject([{ createdBy: "Alice Chen" }]);
+    expect(identities).toEqual([ALICE]);
+  });
+
+  it("says who the booking is for", () => {
+    renderForm(recordingClient().client);
+
+    expect(screen.getByText("Booking as Alice Chen")).toBeInTheDocument();
   });
 });
 
@@ -262,17 +269,6 @@ describe("BookingForm validation and messages", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("does not submit when the name field contains only whitespace", async () => {
-    const { client, calls } = recordingClient();
-    renderForm(client);
-
-    await fillBookingForm({ name: "   " });
-    await submitBookingForm();
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/fill in all fields/i);
-    expect(calls).toHaveLength(0);
-  });
-
   it("clears the alert as soon as the user edits the form again", async () => {
     const { client } = recordingClient(failsWith(409));
     renderForm(client);
@@ -280,7 +276,9 @@ describe("BookingForm validation and messages", () => {
     await submitBookingForm();
     expect(await screen.findByRole("alert")).toHaveTextContent(/already booked/i);
 
-    await userEvent.type(screen.getByLabelText("Your name"), "!");
+    fireEvent.change(screen.getByLabelText("End"), {
+      target: { value: "2026-08-10T11:00" },
+    });
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

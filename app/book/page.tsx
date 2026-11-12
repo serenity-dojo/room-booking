@@ -1,7 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import BookingForm, { type BookingClient } from "./BookingForm";
+import IdentityPrompt from "./IdentityPrompt";
+import {
+  clearMember,
+  getStoredMemberSnapshot,
+  parseStoredMember,
+  saveMember,
+  subscribeToMember,
+} from "@/lib/member-store";
 import type { Booking } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient } from "@/lib/api-client";
@@ -16,6 +30,15 @@ async function fetchAllBookings(): Promise<Booking[]> {
 }
 
 export default function BookPage() {
+  // undefined on the server and during hydration, so a returning member never
+  // sees the prompt flash before their stored identity is read.
+  const storedMember = useSyncExternalStore(
+    subscribeToMember,
+    getStoredMemberSnapshot,
+    () => undefined
+  );
+  const member =
+    storedMember === undefined ? undefined : parseStoredMember(storedMember);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loadError, setLoadError] = useState("");
 
@@ -43,9 +66,9 @@ export default function BookPage() {
   }, [refreshBookings]);
 
   const client: BookingClient = {
-    async createBooking(input) {
+    async createBooking(input, identity) {
       try {
-        return await api.createBooking(input);
+        return await api.createBooking(input, identity);
       } finally {
         // A conflict means someone else's booking is missing from the list.
         refreshBookings();
@@ -71,11 +94,24 @@ export default function BookPage() {
             {loadError}
           </p>
         )}
-        <BookingForm
-          rooms={ROOMS}
-          bookings={bookings}
-          client={client}
-        />
+        {member === null && <IdentityPrompt onIdentify={saveMember} />}
+        {member && (
+          <>
+            <button
+              type="button"
+              onClick={clearMember}
+              className="mb-6 text-sm font-semibold text-cyan-600 hover:underline"
+            >
+              Not you?
+            </button>
+            <BookingForm
+              rooms={ROOMS}
+              bookings={bookings}
+              client={client}
+              member={member}
+            />
+          </>
+        )}
       </main>
     </div>
   );

@@ -31,6 +31,24 @@ describe("SQLite booking repository", () => {
     expect(repository.findByRoom("boardroom")).toEqual([inBoardroom]);
   });
 
+  it("round-trips the creator's email, and leaves it absent when none was recorded", () => {
+    const repository = getBookingRepository();
+    const withEmail = repository.create({
+      ...input,
+      createdByEmail: "alice@example.com",
+    });
+    const without = repository.create({
+      ...input,
+      startTime: "2099-01-02T09:00:00.000Z",
+      endTime: "2099-01-02T10:00:00.000Z",
+    });
+
+    const found = repository.findByRoom("boardroom");
+
+    expect(found).toContainEqual(withEmail);
+    expect(found.find((b) => b.id === without.id)).toEqual(without);
+  });
+
   it("returns an empty list for a room with no bookings", () => {
     expect(getBookingRepository().findByRoom("room-c")).toEqual([]);
   });

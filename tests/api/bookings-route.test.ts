@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { POST } from "@/app/api/bookings/route";
+import { GET, POST } from "@/app/api/bookings/route";
 import { resetBookingRepository } from "@/db/booking-repository";
 
 beforeEach(() => {
@@ -60,6 +60,64 @@ describe("POST /api/bookings member identity headers", () => {
   });
 });
 
+describe("POST /api/bookings invalid identity values", () => {
+  it("responds 400 naming the display name when it is blank after trimming", async () => {
+    const response = await POST(
+      postRaw(validBooking(), {
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "%20%20",
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/display name/i),
+    });
+  });
+
+  it("takes the creator's name from the header, not from the body", async () => {
+    const response = await POST(
+      postRaw(validBooking({ createdBy: "Mallory" }), {
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "Alice%20Chen",
+      })
+    );
+
+    expect((await response.json()).createdBy).toBe("Alice Chen");
+  });
+
+  it("keeps a non-Latin-1 display name intact through the headers", async () => {
+    const response = await POST(
+      postRaw(validBooking(), {
+        "X-Member-Email": "lukasz%40example.com",
+        "X-Member-Name": encodeURIComponent("Łukasz Żak"),
+      })
+    );
+
+    expect((await response.json()).createdBy).toBe("Łukasz Żak");
+  });
+});
+
+describe("GET /api/bookings creator privacy", () => {
+  it("lists the creator's display name but never their email, while POST still returns it to the creator", async () => {
+    const created = await POST(
+      postRaw(validBooking(), {
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "Alice%20Chen",
+      })
+    );
+    const listed = await GET(
+      new Request("http://localhost/api/bookings?roomId=boardroom")
+    );
+    const listing = await listed.json();
+
+    expect((await created.json()).createdByEmail).toBe("alice@example.com");
+    expect(listing).toHaveLength(1);
+    expect(listing[0].createdBy).toBe("Alice Chen");
+    expect(JSON.stringify(listing)).not.toContain("alice@example.com");
+  });
+});
+
 describe("POST /api/bookings malformed identity headers", () => {
   it("responds 400, not 500, when an identity header is not valid percent-encoding", async () => {
     const response = await POST(
@@ -74,13 +132,20 @@ describe("POST /api/bookings malformed identity headers", () => {
 });
 
 describe("POST /api/bookings creator fields in the body", () => {
-  it("ignores a createdByEmail supplied in the body when no identity is sent", async () => {
+  it("rejects with 400 naming the identity when none is sent, even if the body carries a creator and email", async () => {
     const response = await POST(
-      postRaw(validBooking({ createdByEmail: "alice@example.com" }))
+      postRaw(
+        validBooking({
+          createdBy: "Alice Chen",
+          createdByEmail: "alice@example.com",
+        })
+      )
     );
 
-    expect(response.status).toBe(201);
-    expect((await response.json()).createdByEmail).toBeUndefined();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/identity/i),
+    });
   });
 
   it("uses the identity headers, not a createdByEmail in the body, when both are sent", async () => {

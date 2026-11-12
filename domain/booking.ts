@@ -1,32 +1,49 @@
 import { z } from "zod";
 import { ROOM_IDS, type RoomId } from "./rooms";
 
+// A member is identified by email (trimmed, lower-case); the name is a label.
+export const MemberIdentitySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email("email must be a valid email address")),
+  name: z.string().trim().min(1, "display name is required"),
+});
+
+export type MemberIdentity = z.infer<typeof MemberIdentitySchema>;
+
 export const CreateBookingInputSchema = z.object({
   roomId: z.enum(ROOM_IDS),
   startTime: z.iso.datetime(),
   endTime: z.iso.datetime(),
   createdBy: z.string().trim().min(1),
-  createdByEmail: z.string().trim().toLowerCase().optional(),
+  createdByEmail: MemberIdentitySchema.shape.email.optional(),
 });
 
-// What a client may put in a request body. The creator's email is not one of
-// them: it comes only from the member identity sent with the request.
+// What a client may put in a request body. The creator (name and email) is not
+// part of it: it comes only from the member identity sent with the request.
 export const BookingRequestSchema = CreateBookingInputSchema.omit({
+  createdBy: true,
   createdByEmail: true,
 });
 
 export type CreateBookingInput = z.infer<typeof CreateBookingInputSchema>;
-
-export interface MemberIdentity {
-  email: string;
-  name: string;
-}
 
 export const BookingSchema = CreateBookingInputSchema.extend({
   id: z.string(),
 });
 
 export type Booking = z.infer<typeof BookingSchema>;
+
+// What other members may see: the creator by display name, never by email.
+export const PublicBookingSchema = BookingSchema.omit({ createdByEmail: true });
+
+export type PublicBooking = z.infer<typeof PublicBookingSchema>;
+
+export function toPublicBooking(booking: Booking): PublicBooking {
+  return PublicBookingSchema.parse(booking);
+}
 
 export const ListBookingsQuerySchema = z.object({
   roomId: z.string().min(1),

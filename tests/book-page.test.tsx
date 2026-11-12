@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import BookPage from "@/app/book/page";
-import { fillBookingForm, submitBookingForm } from "./support/booking-form-helpers";
+import { saveMember } from "@/lib/member-store";
+import {
+  ALICE,
+  fillBookingForm,
+  submitBookingForm,
+} from "./support/booking-form-helpers";
 
 function jsonResponse(body: unknown, status = 200) {
   return {
@@ -15,6 +20,8 @@ function jsonResponse(body: unknown, status = 200) {
 describe("BookPage", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
+    window.localStorage.clear();
+    saveMember(ALICE);
   });
 
   afterEach(() => {

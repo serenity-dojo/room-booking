@@ -12,15 +12,6 @@ export function localInputToUtcIso(datetimeLocalValue: string): string {
   return new Date(datetimeLocalValue).toISOString();
 }
 
-/** Formats a UTC instant as the `datetime-local` value for the same moment. */
-export function utcIsoToLocalInput(iso: string): string {
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 export function formatLocalTime(iso: string): string {
   const date = new Date(iso);
   const hours = String(date.getHours()).padStart(2, "0");
