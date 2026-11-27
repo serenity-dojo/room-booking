@@ -40,6 +40,8 @@ export default function BookPage() {
   const member =
     storedMember === undefined ? undefined : parseStoredMember(storedMember);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  // Read when the bookings load, not during render, so a render stays pure.
+  const [now, setNow] = useState(() => Date.now());
   const [loadError, setLoadError] = useState("");
 
   const latestLoad = useRef(0);
@@ -53,6 +55,7 @@ export default function BookPage() {
       .then((loaded) => {
         if (!isLatest()) return;
         setBookings(loaded);
+        setNow(Date.now());
         setLoadError("");
       })
       .catch(() => {
@@ -107,6 +110,7 @@ export default function BookPage() {
             <BookingForm
               rooms={ROOMS}
               bookings={bookings}
+              now={now}
               client={client}
               member={member}
             />

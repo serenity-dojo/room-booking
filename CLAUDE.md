@@ -91,6 +91,14 @@ is in flight.
 The page re-fetches bookings after every create attempt and after a conflict; only the
 most recently started load may update state. The room panel lists the selected room's
 bookings in chronological order, each with its own date; it is not a "today" view.
+It lists only bookings that have not ended (`endTime > now`; one ending exactly now is hidden),
+and says "No upcoming bookings for this room." when none are left. `BookingForm` gets the
+instant as a `now` prop (epoch ms) and never reads the clock itself, because
+`react-hooks/purity` forbids `Date.now()` in render. The page reads it in state, refreshed
+each time bookings load, so the list does not tick over by itself while the page sits open.
+Component tests pass `now` explicitly; among UI tests only the page tests fake the clock, and
+they fake `Date` only (`vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime`), so
+Testing Library and user-event timers keep running.
 
 ## Testing
 
@@ -129,10 +137,10 @@ the SQLite repository (in-memory, kept on `globalThis` so it survives dev hot re
 `/api/bookings` (POST, GET), and the booking UI at `/book` (`/` redirects there).
 
 Not built, and not in any spec yet: opening hours, bookable days, cancellation, rooms
-with their own timezones, authentication. Member identity is being built rule by rule (see
-`doc/specs/book-a-room.md`): the email, creator-from-identity and display-name-only rules are done;
-remembering the member in the browser is not.
-Until then the form has plain "Your name" and "Your email" fields, sent as the identity.
+with their own timezones, authentication. Member identity is done rule by rule (see
+`doc/specs/book-a-room.md`): the email, creator-from-identity and display-name-only rules, and
+remembering the member in the browser (`lib/member-store.ts`, `app/book/IdentityPrompt.tsx`).
+The room panel lists only bookings that have not ended.
 Persistence is in-memory only. `src/` is empty.
 
 ## Development Process

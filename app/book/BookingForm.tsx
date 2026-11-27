@@ -15,6 +15,8 @@ export type BookingClient = Pick<ApiClient, "createBooking">;
 interface BookingFormProps {
   rooms: readonly Room[];
   bookings: Booking[];
+  /** The current instant (epoch ms); bookings that have ended by then are not listed. */
+  now: number;
   client: BookingClient;
   member: MemberIdentity;
 }
@@ -38,6 +40,7 @@ function messageFor(error: unknown): string {
 export default function BookingForm({
   rooms,
   bookings,
+  now,
   client,
   member,
 }: BookingFormProps) {
@@ -51,6 +54,7 @@ export default function BookingForm({
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId);
   const roomBookings = bookings
     .filter((booking) => booking.roomId === selectedRoomId)
+    .filter((booking) => new Date(booking.endTime).getTime() > now)
     .sort(
       (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
     );
@@ -179,7 +183,7 @@ export default function BookingForm({
 
         {roomBookings.length === 0 ? (
           <p className="py-4 text-sm text-slate-500">
-            No bookings for this room yet.
+            No upcoming bookings for this room.
           </p>
         ) : (
           <ul className="divide-y divide-slate-200">

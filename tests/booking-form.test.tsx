@@ -15,17 +15,22 @@ import {
   submitBookingForm,
 } from "./support/booking-form-helpers";
 
+// The schedule fixtures are August 2026 bookings; this "now" is before all of them.
+const BEFORE_FIXTURES = Date.parse("2026-08-01T00:00:00.000Z");
+
 function renderForm(
   client: BookingClient,
   {
     rooms = [ROOMS[0]],
     bookings = [],
-  }: { rooms?: typeof ROOMS[number][]; bookings?: Booking[] } = {}
+    now = BEFORE_FIXTURES,
+  }: { rooms?: typeof ROOMS[number][]; bookings?: Booking[]; now?: number } = {}
 ) {
   return render(
     <BookingForm
       rooms={rooms}
       bookings={bookings}
+      now={now}
       client={client}
       member={ALICE}
     />
@@ -329,7 +334,7 @@ describe("BookingForm room schedule", () => {
     renderForm(recordingClient().client, { rooms, bookings: [bookings[1]] });
 
     expect(
-      screen.getByText("No bookings for this room yet.")
+      screen.getByText("No upcoming bookings for this room.")
     ).toBeInTheDocument();
   });
 
@@ -378,5 +383,79 @@ describe("BookingForm room schedule", () => {
 
     expect(screen.getByText("Booked by Bob Ndlovu")).toBeInTheDocument();
     expect(screen.queryByText("Booked by Alice Chen")).not.toBeInTheDocument();
+  });
+});
+
+describe("BookingForm room schedule hides ended bookings", () => {
+  const NOW = "2026-08-10T14:00:00.000Z";
+
+  it("the one where a booking that ended an hour ago is not listed but a later one is", () => {
+    renderForm(recordingClient().client, {
+      now: Date.parse(NOW),
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T12:00:00.000Z", "2026-08-10T13:00:00.000Z", "Ended Person"),
+        bookingAt("2", "boardroom", "2026-08-10T15:00:00.000Z", "2026-08-10T16:00:00.000Z", "Upcoming Person"),
+      ],
+    });
+
+    expect(screen.queryByText("Booked by Ended Person")).not.toBeInTheDocument();
+    expect(screen.getByText("Booked by Upcoming Person")).toBeInTheDocument();
+  });
+
+  it("the one where a booking that ends exactly now is hidden but one ending a millisecond later is shown", () => {
+    renderForm(recordingClient().client, {
+      now: Date.parse(NOW),
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T13:00:00.000Z", NOW, "Just Ended"),
+        bookingAt("2", "boardroom", "2026-08-10T13:00:00.000Z", "2026-08-10T14:00:00.001Z", "Nearly Ended"),
+      ],
+    });
+
+    expect(screen.queryByText("Booked by Just Ended")).not.toBeInTheDocument();
+    expect(screen.getByText("Booked by Nearly Ended")).toBeInTheDocument();
+  });
+
+  it("the one where every booking in the room has ended and the schedule says there are no upcoming bookings", () => {
+    renderForm(recordingClient().client, {
+      now: Date.parse(NOW),
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T12:00:00.000Z", "2026-08-10T13:00:00.000Z", "Ended Person"),
+      ],
+    });
+
+    expect(
+      screen.getByText("No upcoming bookings for this room.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Booked by Ended Person")).not.toBeInTheDocument();
+  });
+
+  it("the one where a booking that has started but not ended is still listed", () => {
+    renderForm(recordingClient().client, {
+      now: Date.parse(NOW),
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T13:30:00.000Z", "2026-08-10T14:30:00.000Z", "In Progress"),
+      ],
+    });
+
+    expect(screen.getByText("Booked by In Progress")).toBeInTheDocument();
+  });
+
+  it("the one where a booking that ended in one room does not change what is listed for another room", async () => {
+    renderForm(recordingClient().client, {
+      now: Date.parse(NOW),
+      rooms: [ROOMS[0], ROOMS[1]],
+      bookings: [
+        bookingAt("1", "boardroom", "2026-08-10T12:00:00.000Z", "2026-08-10T13:00:00.000Z", "Ended Person"),
+        bookingAt("2", "room-b", "2026-08-10T15:00:00.000Z", "2026-08-10T16:00:00.000Z", "Upcoming Person"),
+      ],
+    });
+    expect(
+      screen.getByText("No upcoming bookings for this room.")
+    ).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Room"), "room-b");
+
+    expect(screen.getByText("Booked by Upcoming Person")).toBeInTheDocument();
+    expect(screen.queryByText("Booked by Ended Person")).not.toBeInTheDocument();
   });
 });

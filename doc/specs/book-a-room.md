@@ -78,6 +78,24 @@ The first time, the page asks for the member's name and email, and does not ask 
 - **Counter-example:** The one where a member who hasn't said who they are cannot book (the booking form is not offered until they do).
 - **Example:** The one where a member chooses "Not you?" and enters a different name and email, and later bookings are recorded as the new member.
 
+### Rule: Must only list bookings that have not ended
+
+The room's schedule shows bookings that are in progress or upcoming. A booking whose end time has passed is hidden, not moved to a separate section. A booking ends at its end time, so one that ends exactly now is already hidden (slots are half-open). The list is worked out each time it is shown; it does not update by itself while the page sits open.
+
+| Booking (now = 2pm)      | Shown? |
+| ------------------------ | ------ |
+| 12pm–1pm                 | No (ended an hour ago) |
+| 1pm–2pm                  | No (ends exactly now)  |
+| 1pm–2:01pm               | Yes (in progress, one minute left) |
+| 1:30pm–2:30pm            | Yes (in progress)      |
+| 3pm–4pm                  | Yes (upcoming)         |
+
+When a room has no bookings left to show, the schedule says "No upcoming bookings for this room."
+
+- **Example:** The one where the Boardroom has one booking that ended yesterday and one tomorrow, and only tomorrow's is listed.
+- **Counter-example:** The one where a room's bookings have all ended, and its schedule shows the empty message while another room's upcoming bookings are still listed.
+- **Counter-example:** The one where a booking that ended in one room does not affect which bookings are listed for another room.
+
 ### Notes
 
 There is no login. The browser says who the member is and the server trusts it, so anyone can claim any email. That is accepted for now, but it means the creator recorded on a booking is **not secure**, and any future "only the creator can cancel" rule would not be enforceable until real authentication exists. Cancelling and a "My bookings" view are out of scope here.

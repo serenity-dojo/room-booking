@@ -19,12 +19,16 @@ function jsonResponse(body: unknown, status = 200) {
 
 describe("BookPage", () => {
   beforeEach(() => {
+    // The fixtures are August 2026 bookings; pin "now" before them so they are upcoming.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-01T00:00:00.000Z"));
     vi.stubGlobal("fetch", vi.fn());
     window.localStorage.clear();
     saveMember(ALICE);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -85,12 +89,44 @@ describe("BookPage", () => {
 
     render(<BookPage />);
 
-    await screen.findByText("No bookings for this room yet.");
+    await screen.findByText("No upcoming bookings for this room.");
 
     await fillBookingForm();
     await submitBookingForm();
 
     expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+  });
+
+  it("drops a booking that has ended since the last load when the bookings are re-fetched", async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const ending = {
+      id: "1",
+      roomId: "boardroom",
+      startTime: "2026-08-10T09:00:00.000Z",
+      endTime: "2026-08-10T10:00:00.000Z",
+      createdBy: "Alice Chen",
+    };
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return Promise.resolve(jsonResponse({ ...ending, id: "2" }, 201));
+      }
+      if (url.includes("roomId=boardroom")) {
+        return Promise.resolve(jsonResponse([ending]));
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    render(<BookPage />);
+    expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+
+    vi.setSystemTime(new Date("2026-08-11T00:00:00.000Z"));
+    await fillBookingForm();
+    await submitBookingForm();
+
+    expect(
+      await screen.findByText("No upcoming bookings for this room.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Booked by Alice Chen")).not.toBeInTheDocument();
   });
 
   it("shows an alert when the bookings cannot be loaded", async () => {
@@ -140,7 +176,7 @@ describe("BookPage", () => {
 
     render(<BookPage />);
 
-    await screen.findByText("No bookings for this room yet.");
+    await screen.findByText("No upcoming bookings for this room.");
 
     await fillBookingForm();
     await submitBookingForm();
@@ -165,7 +201,7 @@ describe("BookPage", () => {
 
     render(<BookPage />);
 
-    await screen.findByText("No bookings for this room yet.");
+    await screen.findByText("No upcoming bookings for this room.");
 
     await fillBookingForm({
       start: "2020-01-01T09:00",
