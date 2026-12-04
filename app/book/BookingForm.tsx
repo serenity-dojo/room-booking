@@ -15,8 +15,6 @@ export type BookingClient = Pick<ApiClient, "createBooking">;
 interface BookingFormProps {
   rooms: readonly Room[];
   bookings: Booking[];
-  /** The current instant (epoch ms); bookings that have ended by then are not listed. */
-  now: number;
   client: BookingClient;
   member: MemberIdentity;
 }
@@ -40,7 +38,6 @@ function messageFor(error: unknown): string {
 export default function BookingForm({
   rooms,
   bookings,
-  now,
   client,
   member,
 }: BookingFormProps) {
@@ -52,6 +49,7 @@ export default function BookingForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId);
+  const now = Date.now();
   const roomBookings = bookings
     .filter((booking) => booking.roomId === selectedRoomId)
     .filter((booking) => new Date(booking.endTime).getTime() > now)
