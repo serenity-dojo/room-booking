@@ -54,7 +54,7 @@ export interface BookingRepository {
   findByRoom(roomId: RoomId): Booking[];
 }
 
-export class BookingRuleViolationError extends Error {}
+export class BookingRuleViolationError extends Error { }
 
 export class BookingOverlapError extends BookingRuleViolationError {
   constructor(roomId: string) {

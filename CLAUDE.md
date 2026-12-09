@@ -13,8 +13,11 @@ app/book/ — the booking page (`page.tsx`, a client component that wires things
 lib/ — the typed API client (`api-client.ts`) and time helpers (`time.ts`).
 tests/ — Vitest. `e2e/` — Playwright.
 
-NEVER import Next.js, React, or the DB from domain.
-We will cover this architecture in detail in a later section.
+Files in `domain/` may import only other files in `domain/` and `zod`, even if the import is
+unused. Nothing else: no Next.js, React, DB, `lib/`, Node built-ins or other packages. The
+`domain-stays-pure` rule in `.dependency-cruiser.cjs` enforces this, and it runs as the
+`pretest` script, so it runs before every `npm test`. If it fails, move the code out of
+`domain/`. NEVER change or loosen the rule to make it pass.
 
 ## Coding Conventions
 
