@@ -61,6 +61,72 @@ describe("SQLite booking repository", () => {
     expect(getBookingRepository().findByRoom("boardroom")).toEqual([]);
   });
 
+  it("finds a booking by id", () => {
+    const repository = getBookingRepository();
+    const created = repository.create({
+      ...input,
+      createdByEmail: "alice@example.com",
+    });
+
+    expect(repository.findById(created.id)).toEqual(created);
+  });
+
+  it("returns undefined from findById for an id that does not exist", () => {
+    expect(getBookingRepository().findById("no-such-id")).toBeUndefined();
+  });
+
+  it("removes a booking so it no longer appears in findByRoom", () => {
+    const repository = getBookingRepository();
+    const created = repository.create(input);
+
+    repository.remove(created.id);
+
+    expect(repository.findByRoom("boardroom")).toEqual([]);
+  });
+
+  it("removing an id that does not exist leaves existing bookings untouched", () => {
+    const repository = getBookingRepository();
+    const created = repository.create(input);
+
+    repository.remove("no-such-id");
+
+    expect(repository.findByRoom("boardroom")).toEqual([created]);
+  });
+
+  it("updates a booking's start and end time, keeping its id, room and creator", () => {
+    const repository = getBookingRepository();
+    const created = repository.create(input);
+
+    const updated = repository.update(created.id, {
+      startTime: "2099-02-01T09:00:00.000Z",
+      endTime: "2099-02-01T10:00:00.000Z",
+    });
+
+    expect(updated).toEqual({
+      ...created,
+      startTime: "2099-02-01T09:00:00.000Z",
+      endTime: "2099-02-01T10:00:00.000Z",
+    });
+    expect(repository.findById(created.id)).toEqual(updated);
+  });
+
+  it("updating one booking leaves another booking in the same room untouched", () => {
+    const repository = getBookingRepository();
+    const updated = repository.create(input);
+    const kept = repository.create({
+      ...input,
+      startTime: "2099-01-03T09:00:00.000Z",
+      endTime: "2099-01-03T10:00:00.000Z",
+    });
+
+    repository.update(updated.id, {
+      startTime: "2099-02-01T09:00:00.000Z",
+      endTime: "2099-02-01T10:00:00.000Z",
+    });
+
+    expect(repository.findById(kept.id)).toEqual(kept);
+  });
+
   it("keeps its bookings when the module is re-evaluated, as in dev hot reload", async () => {
     const created = getBookingRepository().create(input);
 

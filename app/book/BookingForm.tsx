@@ -1,20 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { Booking, MemberIdentity } from "@/domain/booking";
+import type { MemberIdentity, PublicBooking } from "@/domain/booking";
 import type { Room, RoomId } from "@/domain/rooms";
 import { ApiError, type ApiClient } from "@/lib/api-client";
 import {
   formatLocalDay,
   formatLocalRange,
   localInputToUtcIso,
+  utcIsoToLocalInput,
 } from "@/lib/time";
 
-export type BookingClient = Pick<ApiClient, "createBooking">;
+export type BookingClient = Pick<
+  ApiClient,
+  "createBooking" | "cancelBooking" | "changeBookingTime"
+>;
 
 interface BookingFormProps {
   rooms: readonly Room[];
-  bookings: Booking[];
+  bookings: PublicBooking[];
   /** The current instant (epoch ms); bookings that have ended by then are hidden. */
   now: number;
   client: BookingClient;
@@ -37,6 +41,24 @@ function messageFor(error: unknown): string {
   return GENERIC_ERROR;
 }
 
+function cancelMessageFor(error: unknown): string {
+  if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 404) return "This booking no longer exists.";
+  if (error.status === 403) return "You can only cancel bookings you created.";
+  if (error.status === 400) return serverReason(error.body) ?? GENERIC_ERROR;
+  return GENERIC_ERROR;
+}
+
+function changeTimeMessageFor(error: unknown): string {
+  if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 404) return "This booking no longer exists.";
+  if (error.status === 403)
+    return "You can only change the time of bookings you created.";
+  if (error.status === 409) return "That time is already booked.";
+  if (error.status === 400) return serverReason(error.body) ?? GENERIC_ERROR;
+  return GENERIC_ERROR;
+}
+
 export default function BookingForm({
   rooms,
   bookings,
@@ -50,6 +72,11 @@ export default function BookingForm({
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editStart, setEditStart] = useState("");
+  const [editEnd, setEditEnd] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId);
   const roomBookings = bookings
@@ -88,6 +115,57 @@ export default function BookingForm({
       setError(messageFor(error));
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleCancel(bookingId: string) {
+    if (cancellingId !== null) return;
+    setCancellingId(bookingId);
+    try {
+      await client.cancelBooking(bookingId, member);
+      clearMessages();
+      setConfirmation("Booking cancelled.");
+    } catch (error) {
+      clearMessages();
+      setError(cancelMessageFor(error));
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
+  function startEditing(booking: PublicBooking) {
+    setEditingId(booking.id);
+    setEditStart(utcIsoToLocalInput(booking.startTime));
+    setEditEnd(utcIsoToLocalInput(booking.endTime));
+    clearMessages();
+  }
+
+  function discardEdit() {
+    setEditingId(null);
+    clearMessages();
+  }
+
+  async function handleSaveEdit(event: FormEvent, bookingId: string) {
+    event.preventDefault();
+    if (isSavingEdit) return;
+    setIsSavingEdit(true);
+    try {
+      await client.changeBookingTime(
+        bookingId,
+        {
+          startTime: localInputToUtcIso(editStart),
+          endTime: localInputToUtcIso(editEnd),
+        },
+        member
+      );
+      clearMessages();
+      setConfirmation("Booking's time changed.");
+      setEditingId(null);
+    } catch (error) {
+      clearMessages();
+      setError(changeTimeMessageFor(error));
+    } finally {
+      setIsSavingEdit(false);
     }
   }
 
@@ -187,17 +265,106 @@ export default function BookingForm({
           </p>
         ) : (
           <ul className="divide-y divide-slate-200">
-            {roomBookings.map((booking) => (
-              <li key={booking.id} className="py-4">
-                <p className="text-sm text-slate-400">
-                  {formatLocalDay(booking.startTime)}
-                </p>
-                <p className="font-bold text-slate-900">
-                  {formatLocalRange(booking.startTime, booking.endTime)}
-                </p>
-                <p className="text-slate-500">Booked by {booking.createdBy}</p>
-              </li>
-            ))}
+            {roomBookings.map((booking) =>
+              editingId === booking.id ? (
+                <li key={booking.id} className="py-4">
+                  <p className="text-sm text-slate-400">
+                    {formatLocalDay(booking.startTime)}
+                  </p>
+                  <p className="mb-4 text-slate-500">
+                    Booked by {booking.createdBy}
+                    {booking.isYours && " (yours)"}
+                  </p>
+                  <form
+                    className="flex flex-col gap-4"
+                    onSubmit={(event) => handleSaveEdit(event, booking.id)}
+                  >
+                    <label className="flex flex-col gap-2">
+                      <span className="text-sm font-semibold text-slate-500">
+                        New start
+                      </span>
+                      <input
+                        type="datetime-local"
+                        className="rounded-lg border border-slate-300 bg-white px-4 py-3 font-mono text-slate-900"
+                        value={editStart}
+                        onChange={(event) => {
+                          setEditStart(event.target.value);
+                          clearMessages();
+                        }}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-2">
+                      <span className="text-sm font-semibold text-slate-500">
+                        New end
+                      </span>
+                      <input
+                        type="datetime-local"
+                        className="rounded-lg border border-slate-300 bg-white px-4 py-3 font-mono text-slate-900"
+                        value={editEnd}
+                        onChange={(event) => {
+                          setEditEnd(event.target.value);
+                          clearMessages();
+                        }}
+                      />
+                    </label>
+                    <div className="flex gap-4">
+                      <button
+                        type="submit"
+                        disabled={isSavingEdit}
+                        className="w-fit rounded-lg bg-cyan-500 px-6 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50"
+                      >
+                        {isSavingEdit ? "Saving…" : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={discardEdit}
+                        className="text-sm font-semibold text-slate-500 hover:underline"
+                      >
+                        Discard
+                      </button>
+                    </div>
+                  </form>
+                </li>
+              ) : (
+                <li
+                  key={booking.id}
+                  className="flex items-start justify-between gap-4 py-4"
+                >
+                  <div>
+                    <p className="text-sm text-slate-400">
+                      {formatLocalDay(booking.startTime)}
+                    </p>
+                    <p className="font-bold text-slate-900">
+                      {formatLocalRange(booking.startTime, booking.endTime)}
+                    </p>
+                    <p className="text-slate-500">
+                      Booked by {booking.createdBy}
+                      {booking.isYours && " (yours)"}
+                    </p>
+                  </div>
+                  {booking.isYours && (
+                    <div className="flex shrink-0 gap-4">
+                      <button
+                        type="button"
+                        disabled={cancellingId !== null}
+                        onClick={() => startEditing(booking)}
+                        className="text-sm font-semibold text-cyan-600 hover:underline disabled:opacity-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancellingId !== null}
+                        onClick={() => handleCancel(booking.id)}
+                        className="text-sm font-semibold text-red-600 hover:underline disabled:opacity-50"
+                      >
+                        {cancellingId === booking.id ? "Cancelling…" : "Cancel"}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              )
+            )}
           </ul>
         )}
       </section>

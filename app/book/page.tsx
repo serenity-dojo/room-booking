@@ -16,15 +16,17 @@ import {
   saveMember,
   subscribeToMember,
 } from "@/lib/member-store";
-import type { Booking } from "@/domain/booking";
+import type { MemberIdentity, PublicBooking } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient } from "@/lib/api-client";
 
 const api = createApiClient();
 
-async function fetchAllBookings(): Promise<Booking[]> {
+async function fetchAllBookings(
+  identity?: MemberIdentity
+): Promise<PublicBooking[]> {
   const byRoom = await Promise.all(
-    ROOMS.map((room) => api.listBookingsForRoom(room.id))
+    ROOMS.map((room) => api.listBookingsForRoom(room.id, identity))
   );
   return byRoom.flat();
 }
@@ -39,7 +41,7 @@ export default function BookPage() {
   );
   const member =
     storedMember === undefined ? undefined : parseStoredMember(storedMember);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<PublicBooking[]>([]);
   // Read when the bookings load, not during render, so a render stays pure.
   const [now, setNow] = useState(() => Date.now());
   const [loadError, setLoadError] = useState("");
@@ -47,11 +49,18 @@ export default function BookPage() {
   const latestLoad = useRef(0);
 
   // Only the most recently started load may update state, so a slow earlier
-  // response can't overwrite newer data.
+  // response can't overwrite newer data. Depends on the raw stored string,
+  // not the `member` object: parseStoredMember returns a new object every
+  // call, so depending on it would recreate this callback (and re-run the
+  // effect below) on every render, looping forever.
   const refreshBookings = useCallback(() => {
+    const identity =
+      storedMember === undefined
+        ? undefined
+        : (parseStoredMember(storedMember) ?? undefined);
     const thisLoad = ++latestLoad.current;
     const isLatest = () => thisLoad === latestLoad.current;
-    fetchAllBookings()
+    fetchAllBookings(identity)
       .then((loaded) => {
         if (!isLatest()) return;
         setBookings(loaded);
@@ -62,7 +71,7 @@ export default function BookPage() {
         if (!isLatest()) return;
         setLoadError("Could not load bookings. Please try again.");
       });
-  }, []);
+  }, [storedMember]);
 
   useEffect(() => {
     refreshBookings();
@@ -74,6 +83,24 @@ export default function BookPage() {
         return await api.createBooking(input, identity);
       } finally {
         // A conflict means someone else's booking is missing from the list.
+        refreshBookings();
+      }
+    },
+    async cancelBooking(id, identity) {
+      try {
+        return await api.cancelBooking(id, identity);
+      } finally {
+        // A failed cancel (already started, already gone) still needs the
+        // list refreshed to show the booking's current, real state.
+        refreshBookings();
+      }
+    },
+    async changeBookingTime(id, times, identity) {
+      try {
+        return await api.changeBookingTime(id, times, identity);
+      } finally {
+        // A failed change (overlap, already started, already gone) still
+        // needs the list refreshed to show the booking's current, real state.
         refreshBookings();
       }
     },

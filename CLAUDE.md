@@ -127,15 +127,16 @@ Rules for tests:
 ## Project status
 
 This is a **Spec-Driven Development (SDD)** training project for a meeting-room booking app.
-The "book a room" feature is implemented end to end: domain rules (`domain/booking.ts`),
-the SQLite repository (in-memory, kept on `globalThis` so it survives dev hot reload),
-`/api/bookings` (POST, GET), and the booking UI at `/book` (`/` redirects there).
+The "book a room" and "cancel a booking" features are implemented end to end: domain rules
+(`domain/booking.ts`), the SQLite repository (in-memory, kept on `globalThis` so it survives dev
+hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), and the booking UI at
+`/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
-Not built, and not in any spec yet: opening hours, bookable days, cancellation, rooms
-with their own timezones, authentication. Member identity is being built rule by rule (see
-`doc/specs/book-a-room.md`): the email, creator-from-identity and display-name-only rules are done;
-remembering the member in the browser is not.
-Until then the form has plain "Your name" and "Your email" fields, sent as the identity.
+Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones,
+authentication. Member identity is built rule by rule (see `doc/specs/book-a-room.md` and
+`doc/specs/cancel-a-booking.md`): the email, creator-from-identity, display-name-only, remembering
+the member between visits (`lib/member-store.ts`, a stub via `localStorage`, not a login), and
+showing a member which bookings in a schedule are theirs are all done.
 Persistence is in-memory only. `src/` is empty.
 
 ## Development Process
@@ -218,7 +219,13 @@ Features are discovered as specs _before_ code is written, using Example Mapping
 - The `/discover` slash command (defined in `.claude/commands/discover.md`) takes a user story and produces **Rules** (each "Must..." / "Should..."), **Examples**, **Counter-examples**, and open **Questions**, following Example Mapping conventions (not Gherkin/Given-When-Then).
 - Open questions are resolved interactively with the user (one at a time, multiple-choice) before the spec is finalized — a spec should have no unresolved Questions sections left in it.
 - Finalized specs are saved to `doc/specs/<feature>.md` and only after explicit user approval.
-- `doc/specs/book-a-room.md` is the current (only) spec, covering: reserving a room for a slot, no overlapping bookings per room (per-room only), minimum 1 minute, reversed times are swapped, start must be in the future, recording room and creator, and only existing rooms can be booked.
+- `doc/specs/book-a-room.md` and `doc/specs/cancel-a-booking.md` are the current specs.
+  `book-a-room.md` covers: reserving a room for a slot, no overlapping bookings per room
+  (per-room only), minimum 1 minute, reversed times are swapped, start must be in the future,
+  recording room and creator, and only existing rooms can be booked.
+  `cancel-a-booking.md` covers: freeing the slot on cancellation, only the creator may cancel,
+  cancelling a booking that does not exist, only cancelling a booking that has not started yet,
+  and showing a member which bookings in a schedule are theirs.
 
 When implementing booking logic, treat `doc/specs/*.md` as the source of truth for business rules, including the boundary cases called out in each rule's example table (e.g. back-to-back bookings sharing a boundary are accepted, not rejected).
 

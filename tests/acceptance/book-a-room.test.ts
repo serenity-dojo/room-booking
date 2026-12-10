@@ -39,6 +39,7 @@ describe("Must reserve the room for the requested time slot when the booking is 
       startTime,
       endTime,
       createdBy: "Alice Chen",
+      isYours: false,
     });
   });
 

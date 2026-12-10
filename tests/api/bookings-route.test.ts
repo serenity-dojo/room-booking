@@ -118,6 +118,76 @@ describe("GET /api/bookings creator privacy", () => {
   });
 });
 
+function getRaw(headers: Record<string, string> = {}): Request {
+  return new Request("http://localhost/api/bookings?roomId=boardroom", {
+    headers,
+  });
+}
+
+describe("GET /api/bookings member identity headers", () => {
+  it("responds 200, treating the viewer as anonymous, when no identity headers are sent at all", async () => {
+    const response = await GET(getRaw());
+
+    expect(response.status).toBe(200);
+  });
+
+  it("responds 400 when only the email header is sent", async () => {
+    const response = await GET(
+      getRaw({ "X-Member-Email": "alice%40example.com" })
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("responds 400 when only the name header is sent", async () => {
+    const response = await GET(getRaw({ "X-Member-Name": "Alice%20Chen" }));
+
+    expect(response.status).toBe(400);
+  });
+
+  it("responds 400 when an identity header is not valid percent-encoding", async () => {
+    const response = await GET(
+      getRaw({
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "%E0%A4%A",
+      })
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("responds 400 when the identity value is invalid (blank display name)", async () => {
+    const response = await GET(
+      getRaw({
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "%20%20",
+      })
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("marks the viewer's own booking as theirs when a valid identity is sent", async () => {
+    await POST(
+      postRaw(validBooking(), {
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "Alice%20Chen",
+      })
+    );
+
+    const response = await GET(
+      getRaw({
+        "X-Member-Email": "alice%40example.com",
+        "X-Member-Name": "Alice%20Chen",
+      })
+    );
+    const listing = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(listing[0].isYours).toBe(true);
+  });
+});
+
 describe("POST /api/bookings malformed identity headers", () => {
   it("responds 400, not 500, when an identity header is not valid percent-encoding", async () => {
     const response = await POST(

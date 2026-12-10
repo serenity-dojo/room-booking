@@ -44,6 +44,7 @@ describe("BookPage", () => {
               startTime: "2026-08-10T09:00:00.000Z",
               endTime: "2026-08-10T10:00:00.000Z",
               createdBy: "Alice Chen",
+              isYours: true,
             },
           ])
         );
@@ -53,15 +54,25 @@ describe("BookPage", () => {
 
     render(<BookPage />);
 
-    expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Booked by Alice Chen (yours)")
+    ).toBeInTheDocument();
+    const identityHeaders = expect.objectContaining({
+      headers: expect.objectContaining({
+        "X-Member-Email": encodeURIComponent(ALICE.email),
+      }),
+    });
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=boardroom")
+      expect.stringContaining("roomId=boardroom"),
+      identityHeaders
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=room-b")
+      expect.stringContaining("roomId=room-b"),
+      identityHeaders
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=room-c")
+      expect.stringContaining("roomId=room-c"),
+      identityHeaders
     );
   });
 
@@ -78,7 +89,7 @@ describe("BookPage", () => {
           endTime: "2026-08-10T10:00:00.000Z",
           createdBy: "Alice Chen",
         };
-        boardroomBookings = [created];
+        boardroomBookings = [{ ...created, isYours: true }];
         return Promise.resolve(jsonResponse(created, 201));
       }
       if (url.includes("roomId=boardroom")) {
@@ -94,7 +105,9 @@ describe("BookPage", () => {
     await fillBookingForm();
     await submitBookingForm();
 
-    expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Booked by Alice Chen (yours)")
+    ).toBeInTheDocument();
   });
 
   it("drops a booking that has ended since the last load when the bookings are re-fetched", async () => {
@@ -111,13 +124,15 @@ describe("BookPage", () => {
         return Promise.resolve(jsonResponse({ ...ending, id: "2" }, 201));
       }
       if (url.includes("roomId=boardroom")) {
-        return Promise.resolve(jsonResponse([ending]));
+        return Promise.resolve(jsonResponse([{ ...ending, isYours: true }]));
       }
       return Promise.resolve(jsonResponse([]));
     });
 
     render(<BookPage />);
-    expect(await screen.findByText("Booked by Alice Chen")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Booked by Alice Chen (yours)")
+    ).toBeInTheDocument();
 
     vi.setSystemTime(new Date("2026-08-11T00:00:00.000Z"));
     await fillBookingForm();
@@ -126,7 +141,9 @@ describe("BookPage", () => {
     expect(
       await screen.findByText("No upcoming bookings for this room.")
     ).toBeInTheDocument();
-    expect(screen.queryByText("Booked by Alice Chen")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Booked by Alice Chen (yours)")
+    ).not.toBeInTheDocument();
   });
 
   it("shows an alert when the bookings cannot be loaded", async () => {
@@ -164,6 +181,7 @@ describe("BookPage", () => {
             startTime: "2026-08-10T09:00:00.000Z",
             endTime: "2026-08-10T10:00:00.000Z",
             createdBy: "Bob Ndlovu",
+            isYours: false,
           },
         ];
         return Promise.resolve(jsonResponse({ error: "taken" }, 409));
@@ -237,7 +255,7 @@ describe("BookPage", () => {
             finishSlowInitialLoad = resolve;
           });
         }
-        return Promise.resolve(jsonResponse([created]));
+        return Promise.resolve(jsonResponse([{ ...created, isYours: true }]));
       }
       return Promise.resolve(jsonResponse([]));
     });
@@ -246,12 +264,12 @@ describe("BookPage", () => {
 
     await fillBookingForm();
     await submitBookingForm();
-    await screen.findByText("Booked by Alice Chen");
+    await screen.findByText("Booked by Alice Chen (yours)");
 
     finishSlowInitialLoad(jsonResponse([]));
 
     await waitFor(() => expect(boardroomLoads).toBe(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByText("Booked by Alice Chen")).toBeInTheDocument();
+    expect(screen.getByText("Booked by Alice Chen (yours)")).toBeInTheDocument();
   });
 });

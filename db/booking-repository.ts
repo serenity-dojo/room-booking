@@ -5,6 +5,7 @@ import {
   BookingSchema,
   type Booking,
   type BookingRepository,
+  type ChangeBookingTimeRequest,
   type CreateBookingInput,
 } from "@/domain/booking";
 import type { RoomId } from "@/domain/rooms";
@@ -25,14 +26,13 @@ function createDb(): Database.Database {
 }
 
 // SQLite stores a missing email as NULL; the domain models it as absent.
-const BookingRowsSchema = z.array(
-  BookingSchema.extend({
-    createdByEmail: z
-      .string()
-      .nullable()
-      .transform((email) => email ?? undefined),
-  })
-);
+const BookingRowSchema = BookingSchema.extend({
+  createdByEmail: z
+    .string()
+    .nullable()
+    .transform((email) => email ?? undefined),
+});
+const BookingRowsSchema = z.array(BookingRowSchema);
 
 class SqliteBookingRepository implements BookingRepository {
   constructor(private readonly db: Database.Database) {}
@@ -56,6 +56,29 @@ class SqliteBookingRepository implements BookingRepository {
       )
       .all(roomId);
     return BookingRowsSchema.parse(rows);
+  }
+
+  findById(id: string): Booking | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT id, roomId, startTime, endTime, createdBy, createdByEmail
+         FROM bookings WHERE id = ?`
+      )
+      .get(id);
+    return row === undefined ? undefined : BookingRowSchema.parse(row);
+  }
+
+  remove(id: string): void {
+    this.db.prepare(`DELETE FROM bookings WHERE id = ?`).run(id);
+  }
+
+  update(id: string, changes: ChangeBookingTimeRequest): Booking {
+    this.db
+      .prepare(
+        `UPDATE bookings SET startTime = @startTime, endTime = @endTime WHERE id = @id`
+      )
+      .run({ id, ...changes });
+    return this.findById(id)!;
   }
 }
 

@@ -4,37 +4,12 @@ import {
   BookingRuleViolationError,
   BookingRequestSchema,
   ListBookingsQuerySchema,
-  MemberIdentitySchema,
   createBooking,
   toPublicBooking,
 } from "@/domain/booking";
 import { isRoomId } from "@/domain/rooms";
 import { getBookingRepository } from "@/db/booking-repository";
-import { MEMBER_EMAIL_HEADER, MEMBER_NAME_HEADER } from "@/lib/identity-headers";
-
-type IdentityHeaders =
-  | { kind: "none" }
-  | { kind: "incomplete" }
-  | { kind: "malformed" }
-  | { kind: "present"; raw: { email: string; name: string } };
-
-function readIdentity(request: Request): IdentityHeaders {
-  const email = request.headers.get(MEMBER_EMAIL_HEADER);
-  const name = request.headers.get(MEMBER_NAME_HEADER);
-  if (email === null && name === null) return { kind: "none" };
-  if (email === null || name === null) return { kind: "incomplete" };
-  try {
-    return {
-      kind: "present",
-      raw: {
-        email: decodeURIComponent(email),
-        name: decodeURIComponent(name),
-      },
-    };
-  } catch {
-    return { kind: "malformed" };
-  }
-}
+import { readMemberIdentity } from "@/lib/identity-headers";
 
 export async function POST(request: Request) {
   const body: unknown = await request.json().catch(() => undefined);
@@ -44,42 +19,11 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  const identityHeaders = readIdentity(request);
-  if (identityHeaders.kind === "none") {
-    return NextResponse.json(
-      {
-        error: `Member identity is required: send ${MEMBER_EMAIL_HEADER} and ${MEMBER_NAME_HEADER}`,
-      },
-      { status: 400 }
-    );
+  const identityResult = readMemberIdentity(request);
+  if (!identityResult.ok) {
+    return NextResponse.json(identityResult.body, { status: 400 });
   }
-  if (identityHeaders.kind === "incomplete") {
-    return NextResponse.json(
-      {
-        error: `Both ${MEMBER_EMAIL_HEADER} and ${MEMBER_NAME_HEADER} are required`,
-      },
-      { status: 400 }
-    );
-  }
-  if (identityHeaders.kind === "malformed") {
-    return NextResponse.json(
-      { error: "Member identity headers must be percent-encoded" },
-      { status: 400 }
-    );
-  }
-  const parsedIdentity = MemberIdentitySchema.safeParse(identityHeaders.raw);
-  if (!parsedIdentity.success) {
-    return NextResponse.json(
-      {
-        error: `Invalid member identity: ${parsedIdentity.error.issues
-          .map((issue) => issue.message)
-          .join("; ")}`,
-        issues: parsedIdentity.error.issues,
-      },
-      { status: 400 }
-    );
-  }
-  const identity = parsedIdentity.data;
+  const identity = identityResult.identity;
   const parsed = BookingRequestSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -127,8 +71,22 @@ export async function GET(request: Request) {
     );
   }
 
+  // Identity is optional for viewing a schedule (unlike creating or
+  // cancelling a booking): a request with no identity at all is just
+  // treated as anonymous rather than rejected — it only affects which
+  // bookings are marked "yours". A request that DID send identity headers
+  // but got them wrong (one without the other, bad encoding, an invalid
+  // value) is still a 400, same as every other route.
+  const identityResult = readMemberIdentity(request);
+  if (!identityResult.ok && identityResult.reason === "invalid") {
+    return NextResponse.json(identityResult.body, { status: 400 });
+  }
+  const viewerEmail = identityResult.ok
+    ? identityResult.identity.email
+    : undefined;
+
   const bookings = getBookingRepository()
     .findByRoom(query.data.roomId)
-    .map(toPublicBooking);
+    .map((booking) => toPublicBooking(booking, viewerEmail));
   return NextResponse.json(bookings, { status: 200 });
 }

@@ -31,6 +31,13 @@ async function parseOrThrow<T>(
   return schema.parse(body);
 }
 
+function identityHeaders(identity: MemberIdentity): Record<string, string> {
+  return {
+    [MEMBER_EMAIL_HEADER]: encodeURIComponent(identity.email),
+    [MEMBER_NAME_HEADER]: encodeURIComponent(identity.name),
+  };
+}
+
 /**
  * The one typed client for /api/bookings. The browser uses the default
  * (global fetch); acceptance tests inject a fetch that calls the route
@@ -54,8 +61,7 @@ export function createApiClient(fetchImpl?: FetchLike) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            [MEMBER_EMAIL_HEADER]: encodeURIComponent(identity.email),
-            [MEMBER_NAME_HEADER]: encodeURIComponent(identity.name),
+            ...identityHeaders(identity),
           },
           body: JSON.stringify(input),
         }),
@@ -63,10 +69,45 @@ export function createApiClient(fetchImpl?: FetchLike) {
       );
     },
 
-    async listBookingsForRoom(roomId: string): Promise<PublicBooking[]> {
+    async listBookingsForRoom(
+      roomId: string,
+      identity?: MemberIdentity
+    ): Promise<PublicBooking[]> {
+      const url = `/api/bookings?roomId=${encodeURIComponent(roomId)}`;
       return parseOrThrow(
-        await send(`/api/bookings?roomId=${encodeURIComponent(roomId)}`),
+        await (identity
+          ? send(url, { headers: identityHeaders(identity) })
+          : send(url)),
         z.array(PublicBookingSchema)
+      );
+    },
+
+    async cancelBooking(id: string, identity: MemberIdentity): Promise<void> {
+      const response = await send(`/api/bookings/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: identityHeaders(identity),
+      });
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        throw new ApiError(response.status, body);
+      }
+    },
+
+    async changeBookingTime(
+      id: string,
+      input: { startTime: string; endTime: string },
+      identity: MemberIdentity
+    ): Promise<Booking> {
+      return parseOrThrow(
+        await send(`/api/bookings/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...identityHeaders(identity),
+          },
+          body: JSON.stringify(input),
+        }),
+        BookingSchema
       );
     },
   };

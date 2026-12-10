@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BookingForm, { type BookingClient } from "@/app/book/BookingForm";
-import type { Booking } from "@/domain/booking";
+import type { Booking, PublicBooking } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import {
   ALICE,
   bookingFor,
+  cancelFailsWith,
+  changeTimeFailsWith,
   deferred,
   failsWith,
   fillBookingForm,
@@ -24,7 +26,11 @@ function renderForm(
     rooms = [ROOMS[0]],
     bookings = [],
     now = BEFORE_FIXTURES,
-  }: { rooms?: typeof ROOMS[number][]; bookings?: Booking[]; now?: number } = {}
+  }: {
+    rooms?: typeof ROOMS[number][];
+    bookings?: PublicBooking[];
+    now?: number;
+  } = {}
 ) {
   return render(
     <BookingForm
@@ -42,9 +48,10 @@ function bookingAt(
   roomId: Booking["roomId"],
   startTime: string,
   endTime: string,
-  createdBy: string
-): Booking {
-  return { id, roomId, startTime, endTime, createdBy };
+  createdBy: string,
+  isYours = false
+): PublicBooking {
+  return { id, roomId, startTime, endTime, createdBy, isYours };
 }
 
 describe("BookingForm submitting", () => {
@@ -330,6 +337,34 @@ describe("BookingForm room schedule", () => {
     expect(screen.queryByText("Booked by Bob Ndlovu")).not.toBeInTheDocument();
   });
 
+  it('marks the viewer\'s own booking "(yours)" and leaves another member\'s booking unmarked', () => {
+    renderForm(recordingClient().client, {
+      bookings: [
+        bookingAt(
+          "1",
+          "boardroom",
+          "2026-08-10T09:00:00.000Z",
+          "2026-08-10T10:00:00.000Z",
+          "Alice Chen",
+          true
+        ),
+        bookingAt(
+          "3",
+          "boardroom",
+          "2026-08-10T12:00:00.000Z",
+          "2026-08-10T13:00:00.000Z",
+          "Carol Diaz",
+          false
+        ),
+      ],
+    });
+
+    expect(
+      screen.getByText("Booked by Alice Chen (yours)")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Booked by Carol Diaz")).toBeInTheDocument();
+  });
+
   it("shows the empty state when the selected room has no bookings", () => {
     renderForm(recordingClient().client, { rooms, bookings: [bookings[1]] });
 
@@ -457,5 +492,362 @@ describe("BookingForm room schedule hides ended bookings", () => {
 
     expect(screen.getByText("Booked by Upcoming Person")).toBeInTheDocument();
     expect(screen.queryByText("Booked by Ended Person")).not.toBeInTheDocument();
+  });
+});
+
+describe("BookingForm cancelling a booking", () => {
+  const ownBooking = bookingAt(
+    "1",
+    "boardroom",
+    "2026-08-10T09:00:00.000Z",
+    "2026-08-10T10:00:00.000Z",
+    "Alice Chen",
+    true
+  );
+  const othersBooking = bookingAt(
+    "2",
+    "boardroom",
+    "2026-08-10T11:00:00.000Z",
+    "2026-08-10T12:00:00.000Z",
+    "Bob Ndlovu",
+    false
+  );
+
+  function itemFor(name: string): HTMLElement {
+    const item = screen
+      .getAllByRole("listitem")
+      .find((listitem) => listitem.textContent?.includes(name));
+    if (!item) throw new Error(`No list item found for "${name}"`);
+    return item;
+  }
+
+  it("shows a Cancel button on the viewer's own booking but not on another member's", () => {
+    renderForm(recordingClient().client, {
+      bookings: [ownBooking, othersBooking],
+    });
+
+    expect(
+      within(itemFor("Alice Chen")).getByRole("button", { name: /cancel/i })
+    ).toBeInTheDocument();
+    expect(
+      within(itemFor("Bob Ndlovu")).queryByRole("button", { name: /cancel/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("calls cancelBooking with the booking's id and the member's identity", async () => {
+    const { client, cancelCalls, cancelIdentities } = recordingClient();
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(cancelCalls).toEqual(["1"]);
+    expect(cancelIdentities).toEqual([ALICE]);
+  });
+
+  it("shows a confirmation and no alert once the booking is cancelled", async () => {
+    const { client } = recordingClient();
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/cancelled/i);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when cancelling is refused because the booking already started", async () => {
+    const { client } = recordingClient(
+      undefined,
+      cancelFailsWith(400, {
+        error: "A booking can no longer be cancelled once it has started",
+      })
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A booking can no longer be cancelled once it has started"
+    );
+  });
+
+  it("shows an alert saying the booking no longer exists on a 404", async () => {
+    const { client } = recordingClient(undefined, cancelFailsWith(404));
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /no longer exists/i
+    );
+  });
+
+  it("shows a generic alert for an unexpected cancel error status", async () => {
+    const { client } = recordingClient(undefined, cancelFailsWith(500));
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /something went wrong/i
+    );
+  });
+
+  it("disables the Cancel button while the cancellation is in flight, then re-enables it", async () => {
+    const pending = deferred<void>();
+    const { client } = recordingClient(undefined, () => pending.promise);
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(screen.getByRole("button", { name: /cancel/i })).toBeDisabled();
+
+    pending.resolve();
+    await screen.findByRole("status");
+
+    expect(screen.getByRole("button", { name: /cancel/i })).not.toBeDisabled();
+  });
+
+  it("ignores a second cancel click while the first is still in flight", async () => {
+    const pending = deferred<void>();
+    const { client, cancelCalls } = recordingClient(
+      undefined,
+      () => pending.promise
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await userEvent.dblClick(screen.getByRole("button", { name: /cancel/i }));
+    pending.resolve();
+    await screen.findByRole("status");
+
+    expect(cancelCalls).toHaveLength(1);
+  });
+});
+
+describe("BookingForm changing a booking's time", () => {
+  const ownBooking = bookingAt(
+    "1",
+    "boardroom",
+    "2026-08-10T09:00:00.000Z",
+    "2026-08-10T10:00:00.000Z",
+    "Alice Chen",
+    true
+  );
+  const othersBooking = bookingAt(
+    "2",
+    "boardroom",
+    "2026-08-10T11:00:00.000Z",
+    "2026-08-10T12:00:00.000Z",
+    "Bob Ndlovu",
+    false
+  );
+
+  // vitest pins the browser zone to Asia/Kolkata (UTC+5:30).
+  const NEW_START_LOCAL = "2026-08-10T09:00";
+  const NEW_END_LOCAL = "2026-08-10T10:00";
+  const NEW_START_UTC = "2026-08-10T03:30:00.000Z";
+  const NEW_END_UTC = "2026-08-10T04:30:00.000Z";
+
+  function itemFor(name: string): HTMLElement {
+    const item = screen
+      .getAllByRole("listitem")
+      .find((listitem) => listitem.textContent?.includes(name));
+    if (!item) throw new Error(`No list item found for "${name}"`);
+    return item;
+  }
+
+  async function startEditing() {
+    await userEvent.click(screen.getByRole("button", { name: /edit/i }));
+  }
+
+  async function fillNewTimes({
+    start = NEW_START_LOCAL,
+    end = NEW_END_LOCAL,
+  }: { start?: string; end?: string } = {}) {
+    fireEvent.change(screen.getByLabelText("New start"), {
+      target: { value: start },
+    });
+    fireEvent.change(screen.getByLabelText("New end"), {
+      target: { value: end },
+    });
+  }
+
+  async function saveEdit() {
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+  }
+
+  it("shows an Edit button on the viewer's own booking but not on another member's", () => {
+    renderForm(recordingClient().client, {
+      bookings: [ownBooking, othersBooking],
+    });
+
+    expect(
+      within(itemFor("Alice Chen")).getByRole("button", { name: /edit/i })
+    ).toBeInTheDocument();
+    expect(
+      within(itemFor("Bob Ndlovu")).queryByRole("button", { name: /edit/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("prefills the edit form with the booking's current time, converted to local", async () => {
+    renderForm(recordingClient().client, { bookings: [ownBooking] });
+
+    await startEditing();
+
+    // Fixture is 09:00-10:00 UTC, i.e. 14:30-15:30 in Asia/Kolkata.
+    expect(screen.getByLabelText("New start")).toHaveValue("2026-08-10T14:30");
+    expect(screen.getByLabelText("New end")).toHaveValue("2026-08-10T15:30");
+  });
+
+  it("calls changeBookingTime with the booking's id, the new UTC times and the member's identity", async () => {
+    const { client, changeTimeCalls, changeTimeIdentities } = recordingClient();
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(changeTimeCalls).toEqual([
+      { id: "1", times: { startTime: NEW_START_UTC, endTime: NEW_END_UTC } },
+    ]);
+    expect(changeTimeIdentities).toEqual([ALICE]);
+  });
+
+  it("shows a confirmation, exits edit mode, and shows no alert once the time is changed", async () => {
+    const { client } = recordingClient();
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/changed/i);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("New start")).not.toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the new time is refused as invalid", async () => {
+    const { client } = recordingClient(
+      undefined,
+      undefined,
+      changeTimeFailsWith(400, {
+        error: "A booking's start time must be in the future",
+      })
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A booking's start time must be in the future"
+    );
+  });
+
+  it("shows an alert saying the booking no longer exists on a 404", async () => {
+    const { client } = recordingClient(
+      undefined,
+      undefined,
+      changeTimeFailsWith(404)
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /no longer exists/i
+    );
+  });
+
+  it("shows an alert that the new time is already booked on a 409", async () => {
+    const { client } = recordingClient(
+      undefined,
+      undefined,
+      changeTimeFailsWith(409)
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /already booked/i
+    );
+  });
+
+  it("shows a generic alert for an unexpected error status", async () => {
+    const { client } = recordingClient(
+      undefined,
+      undefined,
+      changeTimeFailsWith(500)
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /something went wrong/i
+    );
+  });
+
+  it("discards the edit without saving when Discard is clicked", async () => {
+    const { client, changeTimeCalls } = recordingClient();
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await userEvent.click(screen.getByRole("button", { name: /discard/i }));
+
+    expect(changeTimeCalls).toHaveLength(0);
+    expect(screen.queryByLabelText("New start")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /edit/i })).toBeInTheDocument();
+  });
+
+  it("disables Save while the request is in flight, then re-enables it", async () => {
+    const pending = deferred<Booking>();
+    const { client } = recordingClient(undefined, undefined, () => pending.promise);
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await saveEdit();
+    expect(screen.getByRole("button", { name: /sav/i })).toBeDisabled();
+
+    pending.resolve({
+      id: "1",
+      roomId: "boardroom",
+      startTime: NEW_START_UTC,
+      endTime: NEW_END_UTC,
+      createdBy: "Alice Chen",
+    });
+    await screen.findByRole("status");
+  });
+
+  it("ignores a second Save click while the first is still in flight", async () => {
+    const pending = deferred<Booking>();
+    const { client, changeTimeCalls } = recordingClient(
+      undefined,
+      undefined,
+      () => pending.promise
+    );
+    renderForm(client, { bookings: [ownBooking] });
+
+    await startEditing();
+    await fillNewTimes();
+    await userEvent.dblClick(screen.getByRole("button", { name: /save/i }));
+    pending.resolve({
+      id: "1",
+      roomId: "boardroom",
+      startTime: NEW_START_UTC,
+      endTime: NEW_END_UTC,
+      createdBy: "Alice Chen",
+    });
+    await screen.findByRole("status");
+
+    expect(changeTimeCalls).toHaveLength(1);
   });
 });

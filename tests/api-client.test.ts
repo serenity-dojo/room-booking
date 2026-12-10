@@ -65,4 +65,63 @@ describe("api client", () => {
 
     await expect(client.createBooking(input, identity)).resolves.toEqual(booking);
   });
+
+  it("cancelBooking sends a DELETE to the booking's own URL with the identity headers", async () => {
+    let method: string | undefined;
+    let url: string | undefined;
+    let headers: RequestInit["headers"];
+    const client = createApiClient(async (requestUrl, init) => {
+      method = init?.method;
+      url = requestUrl;
+      headers = init?.headers;
+      return new Response(null, { status: 204 });
+    });
+
+    await client.cancelBooking("booking-1", identity);
+
+    expect(method).toBe("DELETE");
+    expect(url).toBe("/api/bookings/booking-1");
+    expect(headers).toMatchObject({
+      "X-Member-Email": "alice%40example.com",
+      "X-Member-Name": "Alice%20Chen",
+    });
+  });
+
+  it("cancelBooking throws an ApiError when the response is not ok", async () => {
+    const client = createApiClient(async () =>
+      respond(JSON.stringify({ error: "not found" }), 404)
+    );
+
+    await expect(client.cancelBooking("no-such-booking", identity)).rejects.toMatchObject({
+      status: 404,
+      body: { error: "not found" },
+    });
+  });
+
+  it("listBookingsForRoom sends the identity as percent-encoded headers when given one", async () => {
+    let headers: RequestInit["headers"];
+    const client = createApiClient(async (_url, init) => {
+      headers = init?.headers;
+      return respond("[]", 200);
+    });
+
+    await client.listBookingsForRoom("boardroom", identity);
+
+    expect(headers).toMatchObject({
+      "X-Member-Email": "alice%40example.com",
+      "X-Member-Name": "Alice%20Chen",
+    });
+  });
+
+  it("listBookingsForRoom sends no identity headers when none is given", async () => {
+    let init: RequestInit | undefined;
+    const client = createApiClient(async (_url, requestInit) => {
+      init = requestInit;
+      return respond("[]", 200);
+    });
+
+    await client.listBookingsForRoom("boardroom");
+
+    expect(init).toBeUndefined();
+  });
 });
