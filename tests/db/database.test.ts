@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import {
+  getBookingRepository,
+  resetBookingRepository,
+} from "@/db/booking-repository";
+
+// Nothing listens on port 1, so being refused there shows which database the
+// app tried to reach.
+const UNREACHABLE = "postgres://nobody@127.0.0.1:1/none";
+
+describe("choosing the database", () => {
+  beforeEach(() => {
+    vi.stubEnv("DATABASE_URL", undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("connects to the server in DATABASE_URL, and tries again after a failure", async () => {
+    vi.stubEnv("DATABASE_URL", UNREACHABLE);
+    await expect(getBookingRepository()).rejects.toThrow("127.0.0.1:1");
+
+    vi.stubEnv("DATABASE_URL", undefined);
+    const repository = await getBookingRepository();
+    expect(await repository.findByRoom("boardroom")).toEqual([]);
+  });
+
+  it("uses an in-memory database when DATABASE_URL is empty", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+
+    const repository = await getBookingRepository();
+
+    expect(await repository.findByRoom("boardroom")).toEqual([]);
+  });
+
+  it("refuses to reset the database in DATABASE_URL", async () => {
+    vi.stubEnv("DATABASE_URL", UNREACHABLE);
+
+    await expect(resetBookingRepository()).rejects.toThrow(/DATABASE_URL/);
+  });
+
+  it("keeps running when the server drops an idle connection", async () => {
+    // A stand-in for pg's Pool: every migration already applied, and the
+    // pool emits "error" the way pg does when an idle connection drops.
+    const applied = {
+      rows: [
+        { name: "0001_create_bookings.sql" },
+        { name: "0002_no_overlapping_bookings.sql" },
+      ],
+    };
+    const pools: EventEmitter[] = [];
+    class FakePool extends EventEmitter {
+      constructor() {
+        super();
+        pools.push(this);
+      }
+      async connect() {
+        return { query: async () => applied, release: () => {} };
+      }
+      async query() {
+        return { rows: [] };
+      }
+      async end() {}
+    }
+    vi.doMock("pg", () => ({ Pool: FakePool }));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { openDatabase } = await import("@/db/database");
+      vi.stubEnv("DATABASE_URL", "postgres://example/bookings");
+      await openDatabase();
+
+      expect(pools).toHaveLength(1);
+      expect(() =>
+        pools[0].emit("error", new Error("connection terminated"))
+      ).not.toThrow();
+      expect(logged).toHaveBeenCalledWith(
+        expect.any(String),
+        "connection terminated"
+      );
+    } finally {
+      vi.doUnmock("pg");
+      logged.mockRestore();
+    }
+  });
+});

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/bookings/route";
 import { resetBookingRepository } from "@/db/booking-repository";
 
-beforeEach(() => {
-  resetBookingRepository();
+beforeEach(async () => {
+  await resetBookingRepository();
 });
 
 function postRaw(body: string, headers: Record<string, string> = {}): Request {
@@ -227,5 +227,24 @@ describe("POST /api/bookings creator fields in the body", () => {
     );
 
     expect((await response.json()).createdByEmail).toBe("alice@example.com");
+  });
+});
+
+describe("POST /api/bookings sent at the same time", () => {
+  it("accepts one of two requests for the same slot and responds 409 to the other", async () => {
+    const body = validBooking();
+    const headers = {
+      "X-Member-Email": "alice%40example.com",
+      "X-Member-Name": "Alice%20Chen",
+    };
+
+    const responses = await Promise.all([
+      POST(postRaw(body, headers)),
+      POST(postRaw(body, headers)),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      201, 409,
+    ]);
   });
 });

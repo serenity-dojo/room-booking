@@ -16,8 +16,8 @@ function slot(roomId: "boardroom" | "room-b", hour: number) {
 }
 
 describe("Book a room", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   describe("A member is identified by their email address", () => {

@@ -8,8 +8,8 @@ const BOB = { email: "bob@example.com", name: "Bob Ndlovu" };
 const CAROL = { email: "carol@example.com", name: "Carol Diaz" };
 
 describe("Must reserve the room for the requested time slot when the booking is created", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("books the Boardroom from 2pm-3pm tomorrow, and the room shows as booked for that slot", async () => {
@@ -73,8 +73,8 @@ describe("Must reserve the room for the requested time slot when the booking is 
 });
 
 describe("Must refuse a booking whose time slot overlaps an existing booking for the same room", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("rejects a new booking that partially overlaps an existing one in the same room", async () => {
@@ -124,8 +124,8 @@ describe("Must refuse a booking whose time slot overlaps an existing booking for
 });
 
 describe("Overlap is checked per room only", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("accepts the same time slot in a different room", async () => {
@@ -146,8 +146,8 @@ describe("Overlap is checked per room only", () => {
 });
 
 describe("Meetings must be at least 1 minute long", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("rejects a zero-length booking (3pm-3pm)", async () => {
@@ -172,8 +172,8 @@ describe("Meetings must be at least 1 minute long", () => {
 });
 
 describe("If the end time is not after the start time then reverse the times when making the booking", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("reverses a booking submitted as 3:30pm-3pm to 3pm-3:30pm", async () => {
@@ -205,8 +205,8 @@ describe("If the end time is not after the start time then reverse the times whe
 });
 
 describe("Must reject a booking whose start time is not in the future", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("rejects a booking that starts 5 minutes ago", async () => {
@@ -250,8 +250,8 @@ describe("Must reject a booking whose start time is not in the future", () => {
 });
 
 describe("Must record which room and which member created each booking", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   it("stores the room and creating member so the booking can be identified later", async () => {
@@ -273,8 +273,8 @@ describe("Must record which room and which member created each booking", () => {
 });
 
 describe("Booking requests are validated at the API boundary", () => {
-  beforeEach(() => {
-    resetBookingRepository();
+  beforeEach(async () => {
+    await resetBookingRepository();
   });
 
   const valid = () => ({

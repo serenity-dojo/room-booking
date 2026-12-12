@@ -21,6 +21,16 @@ describe("MemberIdentitySchema", () => {
     }
   );
 
+  it("rejects a display name containing a null character, which Postgres cannot store", () => {
+    const result = MemberIdentitySchema.safeParse({
+      email: "alice@example.com",
+      name: "Alice\0Chen",
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toMatch(/display name/i);
+  });
+
   it.each(["", "   "])("rejects the blank display name %j", (name) => {
     const result = MemberIdentitySchema.safeParse({
       email: "alice@example.com",

@@ -30,23 +30,25 @@ function inMemoryRepository(existing: Booking[] = []): BookingRepository & {
   const created: CreateBookingInput[] = [];
   return {
     created,
-    create(input) {
+    async create(input) {
       created.push(input);
       const booking = { id: `id-${bookings.length + 1}`, ...input };
       bookings.push(booking);
       return booking;
     },
-    findByRoom(roomId) {
+    async findByRoom(roomId) {
       return bookings.filter((booking) => booking.roomId === roomId);
     },
-    findById(id) {
+    async findById(id) {
       return bookings.find((booking) => booking.id === id);
     },
-    remove(id) {
+    async remove(id) {
       const index = bookings.findIndex((booking) => booking.id === id);
-      if (index !== -1) bookings.splice(index, 1);
+      if (index === -1) return false;
+      bookings.splice(index, 1);
+      return true;
     },
-    update(id, changes) {
+    async update(id, changes) {
       const index = bookings.findIndex((booking) => booking.id === id);
       const updated = { ...bookings[index], ...changes };
       bookings[index] = updated;
@@ -93,63 +95,63 @@ describe("createBooking", () => {
   });
 
   describe("start time must be in the future", () => {
-    it("rejects a start exactly equal to now", () => {
-      expect(() =>
+    it("rejects a start exactly equal to now", async () => {
+      await expect(
         createBooking(inMemoryRepository(), request(0, 30))
-      ).toThrow(BookingNotInFutureError);
+      ).rejects.toThrow(BookingNotInFutureError);
     });
 
-    it("accepts a start 1 millisecond after now", () => {
+    it("accepts a start 1 millisecond after now", async () => {
       const repository = inMemoryRepository();
       const input = {
         ...request(0, 30),
         startTime: new Date(NOW.getTime() + 1).toISOString(),
       };
 
-      expect(createBooking(repository, input)).toMatchObject({
+      expect(await createBooking(repository, input)).toMatchObject({
         startTime: input.startTime,
       });
     });
 
-    it("judges a reversed pair by its corrected start", () => {
+    it("judges a reversed pair by its corrected start", async () => {
       // Submitted start is in the future, but the corrected start (the old
       // end) is in the past.
-      expect(() =>
+      await expect(
         createBooking(inMemoryRepository(), request(30, -5))
-      ).toThrow(BookingNotInFutureError);
+      ).rejects.toThrow(BookingNotInFutureError);
     });
   });
 
   describe("minimum duration", () => {
-    it("rejects equal start and end", () => {
-      expect(() =>
+    it("rejects equal start and end", async () => {
+      await expect(
         createBooking(inMemoryRepository(), request(10, 10))
-      ).toThrow(BookingTooShortError);
+      ).rejects.toThrow(BookingTooShortError);
     });
 
-    it("rejects 59.999 seconds", () => {
+    it("rejects 59.999 seconds", async () => {
       const input = {
         ...request(10, 11),
         endTime: new Date(NOW.getTime() + 10 * MINUTE + 59_999).toISOString(),
       };
 
-      expect(() => createBooking(inMemoryRepository(), input)).toThrow(
+      await expect(createBooking(inMemoryRepository(), input)).rejects.toThrow(
         BookingTooShortError
       );
     });
 
-    it("accepts exactly 1 minute", () => {
+    it("accepts exactly 1 minute", async () => {
       expect(
-        createBooking(inMemoryRepository(), request(10, 11))
+        await createBooking(inMemoryRepository(), request(10, 11))
       ).toMatchObject({ roomId: "boardroom" });
     });
   });
 
   describe("reversed times", () => {
-    it("stores the earlier instant as start and the later as end", () => {
+    it("stores the earlier instant as start and the later as end", async () => {
       const repository = inMemoryRepository();
 
-      const created = createBooking(repository, request(40, 10));
+      const created = await createBooking(repository, request(40, 10));
 
       expect(created.startTime).toBe(at(10));
       expect(created.endTime).toBe(at(40));
@@ -158,10 +160,10 @@ describe("createBooking", () => {
       ]);
     });
 
-    it("checks overlap against the corrected interval", () => {
+    it("checks overlap against the corrected interval", async () => {
       const repository = inMemoryRepository([booking("boardroom", 10, 30)]);
 
-      expect(() => createBooking(repository, request(40, 20))).toThrow(
+      await expect(createBooking(repository, request(40, 20))).rejects.toThrow(
         BookingOverlapError
       );
     });
@@ -176,8 +178,8 @@ describe("createBooking", () => {
       ["contains the existing booking", 30, 180],
       ["sits inside the existing booking", 75, 105],
       ["is identical to the existing booking", 60, 120],
-    ])("rejects a booking that %s", (_label, start, end) => {
-      expect(() => createBooking(existing(), request(start, end))).toThrow(
+    ])("rejects a booking that %s", async (_label, start, end) => {
+      await expect(createBooking(existing(), request(start, end))).rejects.toThrow(
         BookingOverlapError
       );
     });
@@ -185,34 +187,34 @@ describe("createBooking", () => {
     it.each([
       ["ends exactly when the existing one starts", 30, 60],
       ["starts exactly when the existing one ends", 120, 150],
-    ])("accepts a booking that %s", (_label, start, end) => {
-      expect(createBooking(existing(), request(start, end))).toMatchObject({
+    ])("accepts a booking that %s", async (_label, start, end) => {
+      expect(await createBooking(existing(), request(start, end))).toMatchObject({
         roomId: "boardroom",
       });
     });
 
-    it("checks every existing booking in the room, not just the first", () => {
+    it("checks every existing booking in the room, not just the first", async () => {
       const repository = inMemoryRepository([
         booking("boardroom", 10, 20),
         booking("boardroom", 60, 120),
       ]);
 
-      expect(() => createBooking(repository, request(100, 130))).toThrow(
+      await expect(createBooking(repository, request(100, 130))).rejects.toThrow(
         BookingOverlapError
       );
     });
 
-    it("allows the same slot in a different room", () => {
+    it("allows the same slot in a different room", async () => {
       expect(
-        createBooking(existing(), request(60, 120, "room-b"))
+        await createBooking(existing(), request(60, 120, "room-b"))
       ).toMatchObject({ roomId: "room-b" });
     });
   });
 
-  it("does not create a booking when a rule is violated", () => {
+  it("does not create a booking when a rule is violated", async () => {
     const repository = inMemoryRepository([booking("boardroom", 60, 120)]);
 
-    expect(() => createBooking(repository, request(90, 100))).toThrow();
+    await expect(createBooking(repository, request(90, 100))).rejects.toThrow();
     expect(repository.created).toEqual([]);
   });
 });
@@ -243,36 +245,36 @@ describe("cancelBooking", () => {
     vi.useRealTimers();
   });
 
-  it("removes the booking so it no longer appears in the room's schedule, when the creator cancels", () => {
+  it("removes the booking so it no longer appears in the room's schedule, when the creator cancels", async () => {
     const toCancel = ownedBooking("to-cancel", "alice@example.com");
     const repository = inMemoryRepository([toCancel]);
 
-    cancelBooking(repository, toCancel.id, "alice@example.com");
+    await cancelBooking(repository, toCancel.id, "alice@example.com");
 
-    expect(repository.findByRoom("boardroom")).toEqual([]);
+    expect(await repository.findByRoom("boardroom")).toEqual([]);
   });
 
-  it("leaves the room's other bookings untouched", () => {
+  it("leaves the room's other bookings untouched", async () => {
     const toCancel = ownedBooking("to-cancel", "alice@example.com", 60, 120);
     const kept = ownedBooking("kept", "alice@example.com", 180, 240);
     const repository = inMemoryRepository([toCancel, kept]);
 
-    cancelBooking(repository, toCancel.id, "alice@example.com");
+    await cancelBooking(repository, toCancel.id, "alice@example.com");
 
-    expect(repository.findByRoom("boardroom")).toEqual([kept]);
+    expect(await repository.findByRoom("boardroom")).toEqual([kept]);
   });
 
-  it("refuses to cancel a booking created by a different member, and keeps it", () => {
+  it("refuses to cancel a booking created by a different member, and keeps it", async () => {
     const existingBooking = ownedBooking("existing", "alice@example.com");
     const repository = inMemoryRepository([existingBooking]);
 
-    expect(() =>
+    await expect(
       cancelBooking(repository, existingBooking.id, "bob@example.com")
-    ).toThrow(BookingNotOwnedError);
-    expect(repository.findByRoom("boardroom")).toEqual([existingBooking]);
+    ).rejects.toThrow(BookingNotOwnedError);
+    expect(await repository.findByRoom("boardroom")).toEqual([existingBooking]);
   });
 
-  it("refuses to cancel a booking that has no recorded creator email", () => {
+  it("refuses to cancel a booking that has no recorded creator email", async () => {
     const noEmail: Booking = {
       id: "no-email",
       roomId: "boardroom",
@@ -282,37 +284,53 @@ describe("cancelBooking", () => {
     };
     const repository = inMemoryRepository([noEmail]);
 
-    expect(() =>
+    await expect(
       cancelBooking(repository, noEmail.id, "alice@example.com")
-    ).toThrow(BookingNotOwnedError);
-    expect(repository.findByRoom("boardroom")).toEqual([noEmail]);
+    ).rejects.toThrow(BookingNotOwnedError);
+    expect(await repository.findByRoom("boardroom")).toEqual([noEmail]);
   });
 
-  it("refuses to cancel a booking that does not exist", () => {
+  it("refuses to cancel a booking that does not exist", async () => {
     const repository = inMemoryRepository([]);
 
-    expect(() =>
+    await expect(
       cancelBooking(repository, "no-such-booking", "alice@example.com")
-    ).toThrow(BookingNotFoundError);
+    ).rejects.toThrow(BookingNotFoundError);
   });
 
-  it("refuses a second cancellation of a booking that was already cancelled", () => {
+  it("refuses a second cancellation of a booking that was already cancelled", async () => {
     const existingBooking = ownedBooking("existing", "alice@example.com");
     const repository = inMemoryRepository([existingBooking]);
 
-    cancelBooking(repository, existingBooking.id, "alice@example.com");
+    await cancelBooking(repository, existingBooking.id, "alice@example.com");
 
-    expect(() =>
+    await expect(
       cancelBooking(repository, existingBooking.id, "alice@example.com")
-    ).toThrow(BookingNotFoundError);
+    ).rejects.toThrow(BookingNotFoundError);
   });
 
-  it("reports not-found rather than not-owned when a nonexistent booking's id happens to be checked by a non-owner", () => {
+  it("refuses a cancellation when another request removed the booking after it was read", async () => {
+    const existingBooking = ownedBooking("existing", "alice@example.com");
+    const repository = inMemoryRepository([existingBooking]);
+    const removedMeanwhile: BookingRepository = {
+      ...repository,
+      async remove(id) {
+        await repository.remove(id);
+        return repository.remove(id);
+      },
+    };
+
+    await expect(
+      cancelBooking(removedMeanwhile, existingBooking.id, "alice@example.com")
+    ).rejects.toThrow(BookingNotFoundError);
+  });
+
+  it("reports not-found rather than not-owned when a nonexistent booking's id happens to be checked by a non-owner", async () => {
     const repository = inMemoryRepository([]);
 
-    expect(() =>
+    await expect(
       cancelBooking(repository, "no-such-booking", "bob@example.com")
-    ).toThrow(BookingNotFoundError);
+    ).rejects.toThrow(BookingNotFoundError);
   });
 
   describe("must only cancel a booking that has not started yet", () => {
@@ -342,7 +360,7 @@ describe("cancelBooking", () => {
         11 * 60,
         "refuses",
       ],
-    ])("%s -> %s", (_label, startMin, endMin, outcome) => {
+    ])("%s -> %s", async (_label, startMin, endMin, outcome) => {
       const existingBooking = ownedBooking(
         "existing",
         "alice@example.com",
@@ -352,17 +370,17 @@ describe("cancelBooking", () => {
       const repository = inMemoryRepository([existingBooking]);
 
       if (outcome === "cancels") {
-        cancelBooking(repository, existingBooking.id, "alice@example.com");
-        expect(repository.findByRoom("boardroom")).toEqual([]);
+        await cancelBooking(repository, existingBooking.id, "alice@example.com");
+        expect(await repository.findByRoom("boardroom")).toEqual([]);
       } else {
-        expect(() =>
+        await expect(
           cancelBooking(repository, existingBooking.id, "alice@example.com")
-        ).toThrow(BookingAlreadyStartedError);
-        expect(repository.findByRoom("boardroom")).toEqual([existingBooking]);
+        ).rejects.toThrow(BookingAlreadyStartedError);
+        expect(await repository.findByRoom("boardroom")).toEqual([existingBooking]);
       }
     });
 
-    it("reports not-owned rather than already-started when a non-owner tries to cancel a booking that has also already started", () => {
+    it("reports not-owned rather than already-started when a non-owner tries to cancel a booking that has also already started", async () => {
       const existingBooking = ownedBooking(
         "existing",
         "alice@example.com",
@@ -371,9 +389,9 @@ describe("cancelBooking", () => {
       );
       const repository = inMemoryRepository([existingBooking]);
 
-      expect(() =>
+      await expect(
         cancelBooking(repository, existingBooking.id, "bob@example.com")
-      ).toThrow(BookingNotOwnedError);
+      ).rejects.toThrow(BookingNotOwnedError);
     });
   });
 });
@@ -388,11 +406,11 @@ describe("changeBookingTime", () => {
     vi.useRealTimers();
   });
 
-  it("updates the booking's start and end time, keeping its id, room and creator", () => {
+  it("updates the booking's start and end time, keeping its id, room and creator", async () => {
     const existing = ownedBooking("existing", "alice@example.com", 60, 120);
     const repository = inMemoryRepository([existing]);
 
-    const changed = changeBookingTime(
+    const changed = await changeBookingTime(
       repository,
       existing.id,
       { startTime: at(180), endTime: at(240) },
@@ -404,45 +422,45 @@ describe("changeBookingTime", () => {
       startTime: at(180),
       endTime: at(240),
     });
-    expect(repository.findById(existing.id)).toEqual(changed);
+    expect(await repository.findById(existing.id)).toEqual(changed);
   });
 
-  it("leaves the room's other bookings untouched", () => {
+  it("leaves the room's other bookings untouched", async () => {
     const changedBooking = ownedBooking("changed", "alice@example.com", 60, 120);
     const kept = ownedBooking("kept", "alice@example.com", 180, 240);
     const repository = inMemoryRepository([changedBooking, kept]);
 
-    changeBookingTime(
+    await changeBookingTime(
       repository,
       changedBooking.id,
       { startTime: at(300), endTime: at(360) },
       "alice@example.com"
     );
 
-    expect(repository.findById(kept.id)).toEqual(kept);
+    expect(await repository.findById(kept.id)).toEqual(kept);
   });
 
-  it("refuses to move a booking into a time that overlaps another booking in the same room", () => {
+  it("refuses to move a booking into a time that overlaps another booking in the same room", async () => {
     const toChange = ownedBooking("to-change", "alice@example.com", 60, 120);
     const other = ownedBooking("other", "bob@example.com", 150, 210);
     const repository = inMemoryRepository([toChange, other]);
 
-    expect(() =>
+    await expect(
       changeBookingTime(
         repository,
         toChange.id,
         { startTime: at(180), endTime: at(240) },
         "alice@example.com"
       )
-    ).toThrow(BookingOverlapError);
-    expect(repository.findById(toChange.id)).toEqual(toChange);
+    ).rejects.toThrow(BookingOverlapError);
+    expect(await repository.findById(toChange.id)).toEqual(toChange);
   });
 
-  it("does not treat the booking's own previous time as a conflict with its new time", () => {
+  it("does not treat the booking's own previous time as a conflict with its new time", async () => {
     const toChange = ownedBooking("to-change", "alice@example.com", 60, 120);
     const repository = inMemoryRepository([toChange]);
 
-    const changed = changeBookingTime(
+    const changed = await changeBookingTime(
       repository,
       toChange.id,
       { startTime: at(90), endTime: at(150) },
@@ -452,12 +470,12 @@ describe("changeBookingTime", () => {
     expect(changed).toMatchObject({ startTime: at(90), endTime: at(150) });
   });
 
-  it("accepts a new time that starts exactly when another booking in the room ends (back-to-back)", () => {
+  it("accepts a new time that starts exactly when another booking in the room ends (back-to-back)", async () => {
     const toChange = ownedBooking("to-change", "alice@example.com", 60, 120);
     const other = ownedBooking("other", "bob@example.com", 150, 210);
     const repository = inMemoryRepository([toChange, other]);
 
-    const changed = changeBookingTime(
+    const changed = await changeBookingTime(
       repository,
       toChange.id,
       { startTime: at(90), endTime: at(150) },
@@ -467,48 +485,48 @@ describe("changeBookingTime", () => {
     expect(changed).toMatchObject({ startTime: at(90), endTime: at(150) });
   });
 
-  it("refuses to change the time of a booking that does not exist", () => {
+  it("refuses to change the time of a booking that does not exist", async () => {
     const repository = inMemoryRepository([]);
 
-    expect(() =>
+    await expect(
       changeBookingTime(
         repository,
         "no-such-booking",
         { startTime: at(180), endTime: at(240) },
         "alice@example.com"
       )
-    ).toThrow(BookingNotFoundError);
+    ).rejects.toThrow(BookingNotFoundError);
   });
 
-  it("reports not-found rather than not-owned when a nonexistent booking's id happens to be checked by a non-owner", () => {
+  it("reports not-found rather than not-owned when a nonexistent booking's id happens to be checked by a non-owner", async () => {
     const repository = inMemoryRepository([]);
 
-    expect(() =>
+    await expect(
       changeBookingTime(
         repository,
         "no-such-booking",
         { startTime: at(180), endTime: at(240) },
         "bob@example.com"
       )
-    ).toThrow(BookingNotFoundError);
+    ).rejects.toThrow(BookingNotFoundError);
   });
 
-  it("refuses to change the time of a booking created by a different member, and leaves it unchanged", () => {
+  it("refuses to change the time of a booking created by a different member, and leaves it unchanged", async () => {
     const existing = ownedBooking("existing", "alice@example.com", 60, 120);
     const repository = inMemoryRepository([existing]);
 
-    expect(() =>
+    await expect(
       changeBookingTime(
         repository,
         existing.id,
         { startTime: at(180), endTime: at(240) },
         "bob@example.com"
       )
-    ).toThrow(BookingNotOwnedError);
-    expect(repository.findById(existing.id)).toEqual(existing);
+    ).rejects.toThrow(BookingNotOwnedError);
+    expect(await repository.findById(existing.id)).toEqual(existing);
   });
 
-  it("refuses to change the time of a booking that has no recorded creator email", () => {
+  it("refuses to change the time of a booking that has no recorded creator email", async () => {
     const noEmail: Booking = {
       id: "no-email",
       roomId: "boardroom",
@@ -518,38 +536,38 @@ describe("changeBookingTime", () => {
     };
     const repository = inMemoryRepository([noEmail]);
 
-    expect(() =>
+    await expect(
       changeBookingTime(
         repository,
         noEmail.id,
         { startTime: at(180), endTime: at(240) },
         "alice@example.com"
       )
-    ).toThrow(BookingNotOwnedError);
-    expect(repository.findById(noEmail.id)).toEqual(noEmail);
+    ).rejects.toThrow(BookingNotOwnedError);
+    expect(await repository.findById(noEmail.id)).toEqual(noEmail);
   });
 
   describe("new start time must be in the future", () => {
-    it("rejects a new start exactly equal to now", () => {
+    it("rejects a new start exactly equal to now", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
 
-      expect(() =>
+      await expect(
         changeBookingTime(
           repository,
           existing.id,
           { startTime: at(0), endTime: at(30) },
           "alice@example.com"
         )
-      ).toThrow(BookingNotInFutureError);
+      ).rejects.toThrow(BookingNotInFutureError);
     });
 
-    it("accepts a new start 1 millisecond after now", () => {
+    it("accepts a new start 1 millisecond after now", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
       const startTime = new Date(NOW.getTime() + 1).toISOString();
 
-      const changed = changeBookingTime(
+      const changed = await changeBookingTime(
         repository,
         existing.id,
         { startTime, endTime: at(30) },
@@ -559,43 +577,43 @@ describe("changeBookingTime", () => {
       expect(changed).toMatchObject({ startTime });
     });
 
-    it("judges a reversed pair by its corrected start", () => {
+    it("judges a reversed pair by its corrected start", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
 
       // Submitted start is in the future, but the corrected start (the old
       // end) is in the past.
-      expect(() =>
+      await expect(
         changeBookingTime(
           repository,
           existing.id,
           { startTime: at(30), endTime: at(-5) },
           "alice@example.com"
         )
-      ).toThrow(BookingNotInFutureError);
+      ).rejects.toThrow(BookingNotInFutureError);
     });
   });
 
   describe("new time's minimum duration", () => {
-    it("rejects a new time with zero length", () => {
+    it("rejects a new time with zero length", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
 
-      expect(() =>
+      await expect(
         changeBookingTime(
           repository,
           existing.id,
           { startTime: at(180), endTime: at(180) },
           "alice@example.com"
         )
-      ).toThrow(BookingTooShortError);
+      ).rejects.toThrow(BookingTooShortError);
     });
 
-    it("accepts a new time that is exactly 1 minute long", () => {
+    it("accepts a new time that is exactly 1 minute long", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
 
-      const changed = changeBookingTime(
+      const changed = await changeBookingTime(
         repository,
         existing.id,
         { startTime: at(180), endTime: at(181) },
@@ -607,11 +625,11 @@ describe("changeBookingTime", () => {
   });
 
   describe("reversed new times", () => {
-    it("swaps the new start and end when the end is before the start", () => {
+    it("swaps the new start and end when the end is before the start", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
       const repository = inMemoryRepository([existing]);
 
-      const changed = changeBookingTime(
+      const changed = await changeBookingTime(
         repository,
         existing.id,
         { startTime: at(240), endTime: at(180) },
@@ -622,19 +640,19 @@ describe("changeBookingTime", () => {
       expect(changed.endTime).toBe(at(240));
     });
 
-    it("checks overlap against the corrected interval", () => {
+    it("checks overlap against the corrected interval", async () => {
       const toChange = ownedBooking("to-change", "alice@example.com", 400, 460);
       const other = ownedBooking("other", "bob@example.com", 180, 240);
       const repository = inMemoryRepository([toChange, other]);
 
-      expect(() =>
+      await expect(
         changeBookingTime(
           repository,
           toChange.id,
           { startTime: at(260), endTime: at(200) },
           "alice@example.com"
         )
-      ).toThrow(BookingOverlapError);
+      ).rejects.toThrow(BookingOverlapError);
     });
   });
 
@@ -669,7 +687,7 @@ describe("changeBookingTime", () => {
         11 * 60,
         "refuses",
       ],
-    ])("%s -> %s", (_label, startMin, endMin, outcome) => {
+    ])("%s -> %s", async (_label, startMin, endMin, outcome) => {
       const existingBooking = ownedBooking(
         "existing",
         "alice@example.com",
@@ -679,7 +697,7 @@ describe("changeBookingTime", () => {
       const repository = inMemoryRepository([existingBooking]);
 
       if (outcome === "changes") {
-        const changed = changeBookingTime(
+        const changed = await changeBookingTime(
           repository,
           existingBooking.id,
           NEW_TIME,
@@ -687,21 +705,21 @@ describe("changeBookingTime", () => {
         );
         expect(changed).toMatchObject(NEW_TIME);
       } else {
-        expect(() =>
+        await expect(
           changeBookingTime(
             repository,
             existingBooking.id,
             NEW_TIME,
             "alice@example.com"
           )
-        ).toThrow(BookingAlreadyStartedError);
-        expect(repository.findById(existingBooking.id)).toEqual(
+        ).rejects.toThrow(BookingAlreadyStartedError);
+        expect(await repository.findById(existingBooking.id)).toEqual(
           existingBooking
         );
       }
     });
 
-    it("reports not-owned rather than already-started when a non-owner tries to change the time of a booking that has also already started", () => {
+    it("reports not-owned rather than already-started when a non-owner tries to change the time of a booking that has also already started", async () => {
       const existingBooking = ownedBooking(
         "existing",
         "alice@example.com",
@@ -710,14 +728,14 @@ describe("changeBookingTime", () => {
       );
       const repository = inMemoryRepository([existingBooking]);
 
-      expect(() =>
+      await expect(
         changeBookingTime(
           repository,
           existingBooking.id,
           NEW_TIME,
           "bob@example.com"
         )
-      ).toThrow(BookingNotOwnedError);
+      ).rejects.toThrow(BookingNotOwnedError);
     });
   });
 });

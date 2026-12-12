@@ -28,7 +28,7 @@ function clockTime(datetimeLocal: string): string {
 /**
  * A start/end pair far enough in the future, and randomized enough, to stay
  * clear of bookings left behind by earlier runs against the same dev server
- * (its in-memory SQLite instance persists for the life of that process).
+ * (its in-memory database persists for the life of that process).
  */
 export function randomFutureSlot(durationMinutes = 60) {
   const start = new Date();

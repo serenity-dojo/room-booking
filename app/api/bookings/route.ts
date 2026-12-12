@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const booking = createBooking(getBookingRepository(), {
+    const booking = await createBooking(await getBookingRepository(), {
       ...parsed.data,
       createdBy: identity.name,
       createdByEmail: identity.email,
@@ -85,8 +85,11 @@ export async function GET(request: Request) {
     ? identityResult.identity.email
     : undefined;
 
-  const bookings = getBookingRepository()
-    .findByRoom(query.data.roomId)
-    .map((booking) => toPublicBooking(booking, viewerEmail));
-  return NextResponse.json(bookings, { status: 200 });
+  const bookings = await (await getBookingRepository()).findByRoom(
+    query.data.roomId
+  );
+  return NextResponse.json(
+    bookings.map((booking) => toPublicBooking(booking, viewerEmail)),
+    { status: 200 }
+  );
 }

@@ -24,7 +24,7 @@ export async function DELETE(
   }
 
   try {
-    cancelBooking(getBookingRepository(), id, identityResult.identity.email);
+    await cancelBooking(await getBookingRepository(), id, identityResult.identity.email);
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     if (error instanceof BookingNotFoundError) {
@@ -68,8 +68,8 @@ export async function PATCH(
   }
 
   try {
-    const updated = changeBookingTime(
-      getBookingRepository(),
+    const updated = await changeBookingTime(
+      await getBookingRepository(),
       id,
       parsed.data,
       identityResult.identity.email

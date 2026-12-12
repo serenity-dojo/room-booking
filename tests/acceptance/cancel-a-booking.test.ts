@@ -13,8 +13,8 @@ const BOB = { email: "bob@example.com", name: "Bob Ndlovu" };
 
 describe("Cancel a Booking", () => {
   describe("Must free the booking's slot when it is cancelled", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where Alice cancels her Boardroom booking for 2pm-3pm tomorrow, and it no longer appears in the Boardroom's schedule", async () => {
@@ -98,8 +98,8 @@ describe("Cancel a Booking", () => {
   });
 
   describe("Must only let the member who created a booking cancel it", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     async function aliceBooksTheBoardroom() {
@@ -158,8 +158,8 @@ describe("Cancel a Booking", () => {
   });
 
   describe("Must refuse to cancel a booking that does not exist", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where a member cancels booking id 'no-such-booking', and it is rejected as not found (404)", async () => {
@@ -199,8 +199,8 @@ describe("Cancel a Booking", () => {
     const FRIDAY_NOON = new Date(FRIDAY_4PM.getTime() - 4 * HOUR_MS);
     const SATURDAY_AFTERNOON = new Date(FRIDAY_4PM.getTime() + 24 * HOUR_MS);
 
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
       vi.useFakeTimers();
       vi.setSystemTime(BEFORE_FRIDAY_4PM);
     });
@@ -246,8 +246,8 @@ describe("Cancel a Booking", () => {
   });
 
   describe("Must show members which bookings in the schedule are theirs", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     const BOB_SMITH = { email: "bob@example.com", name: "Bob Smith" };

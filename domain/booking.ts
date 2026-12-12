@@ -8,7 +8,11 @@ export const MemberIdentitySchema = z.object({
     .trim()
     .toLowerCase()
     .pipe(z.email("email must be a valid email address")),
-  name: z.string().trim().min(1, "display name is required"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "display name is required")
+    .refine((name) => !name.includes("\0"), "display name is not valid text"),
 });
 
 export type MemberIdentity = z.infer<typeof MemberIdentitySchema>;
@@ -76,11 +80,16 @@ export type ChangeBookingTimeRequest = z.infer<
 >;
 
 export interface BookingRepository {
-  create(input: CreateBookingInput): Booking;
-  findByRoom(roomId: RoomId): Booking[];
-  findById(id: string): Booking | undefined;
-  remove(id: string): void;
-  update(id: string, changes: ChangeBookingTimeRequest): Booking;
+  // create and update reject with BookingOverlapError if the slot is taken. The
+  // check and the write are one step, so simultaneous requests cannot both win.
+  // update rejects with BookingNotFoundError if the booking no longer exists.
+  // remove resolves to whether it removed the booking: false if it was already
+  // gone, which may be because another request removed it a moment ago.
+  create(input: CreateBookingInput): Promise<Booking>;
+  findByRoom(roomId: RoomId): Promise<Booking[]>;
+  findById(id: string): Promise<Booking | undefined>;
+  remove(id: string): Promise<boolean>;
+  update(id: string, changes: ChangeBookingTimeRequest): Promise<Booking>;
 }
 
 export class BookingRuleViolationError extends Error { }
@@ -144,6 +153,21 @@ function overlaps(
   return aStart < bEnd && bStart < aEnd;
 }
 
+export function overlapsAny(
+  bookings: Booking[],
+  start: number,
+  end: number
+): boolean {
+  return bookings.some((booking) =>
+    overlaps(
+      start,
+      end,
+      new Date(booking.startTime).getTime(),
+      new Date(booking.endTime).getTime()
+    )
+  );
+}
+
 // Reverses a start/end pair whose end is before its start, and enforces the
 // future-start and minimum-duration rules on the corrected interval. Shared
 // by creating a booking and changing one's time — the same rules, applied
@@ -172,24 +196,14 @@ function normalizeTimes<T extends { startTime: string; endTime: string }>(
   return { normalized, newStart, newEnd };
 }
 
-export function createBooking(
+export async function createBooking(
   repository: BookingRepository,
   input: CreateBookingInput
-): Booking {
+): Promise<Booking> {
   const { normalized, newStart, newEnd } = normalizeTimes(input);
 
-  const hasOverlap = repository
-    .findByRoom(normalized.roomId)
-    .some((existing) =>
-      overlaps(
-        newStart,
-        newEnd,
-        new Date(existing.startTime).getTime(),
-        new Date(existing.endTime).getTime()
-      )
-    );
-
-  if (hasOverlap) {
+  const existing = await repository.findByRoom(normalized.roomId);
+  if (overlapsAny(existing, newStart, newEnd)) {
     throw new BookingOverlapError(normalized.roomId);
   }
 
@@ -204,12 +218,12 @@ export function createBooking(
 // longer be cancelled, regardless of the time of day or how many days it
 // spans — only the start instant matters, same strict server-clock check as
 // a booking's creation.
-export function cancelBooking(
+export async function cancelBooking(
   repository: BookingRepository,
   id: string,
   memberEmail: string
-): void {
-  const booking = repository.findById(id);
+): Promise<void> {
+  const booking = await repository.findById(id);
   if (!booking) {
     throw new BookingNotFoundError();
   }
@@ -219,7 +233,10 @@ export function cancelBooking(
   if (new Date(booking.startTime).getTime() <= Date.now()) {
     throw new BookingAlreadyStartedError();
   }
-  repository.remove(id);
+  // Another request may have cancelled it since it was read.
+  if (!(await repository.remove(id))) {
+    throw new BookingNotFoundError();
+  }
 }
 
 // Changing a booking's time updates it in place: the booking keeps its id,
@@ -235,13 +252,13 @@ export function cancelBooking(
 // per-room overlap rule as creating a booking — but the booking being
 // changed is excluded from its own check, so a new time overlapping its own
 // previous time is fine.
-export function changeBookingTime(
+export async function changeBookingTime(
   repository: BookingRepository,
   id: string,
   times: ChangeBookingTimeRequest,
   memberEmail: string
-): Booking {
-  const current = repository.findById(id);
+): Promise<Booking> {
+  const current = await repository.findById(id);
   if (!current) {
     throw new BookingNotFoundError();
   }
@@ -253,19 +270,11 @@ export function changeBookingTime(
   }
   const { normalized, newStart, newEnd } = normalizeTimes(times);
 
-  const hasOverlap = repository
-    .findByRoom(current.roomId)
-    .filter((existing) => existing.id !== id)
-    .some((existing) =>
-      overlaps(
-        newStart,
-        newEnd,
-        new Date(existing.startTime).getTime(),
-        new Date(existing.endTime).getTime()
-      )
-    );
+  const others = (await repository.findByRoom(current.roomId)).filter(
+    (existing) => existing.id !== id
+  );
 
-  if (hasOverlap) {
+  if (overlapsAny(others, newStart, newEnd)) {
     throw new BookingOverlapError(current.roomId);
   }
 

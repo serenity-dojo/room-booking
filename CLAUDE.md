@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Structure
 
 domain/ — business rules, Zod types and the room list (`rooms.ts`). Pure: no framework or DB imports.
-db/ — the SQLite repository (implements the domain repository interface).
+db/ — the Postgres repository (implements the domain repository interface), the connection
+(`database.ts`) and plain SQL migrations (`migrations/`, applied in name order at start-up).
 app/api/ — thin route handlers: validate, call the domain, respond.
 app/book/ — the booking page (`page.tsx`, a client component that wires things up) and `BookingForm`.
 lib/ — the typed API client (`api-client.ts`) and time helpers (`time.ts`).
@@ -45,6 +46,18 @@ Do not hand-write a type that a domain schema already defines (e.g. use
 Zod parses requests (route handlers), responses (`lib/api-client.ts` parses with
 `BookingSchema`) and database rows (the repository). No `as T` casts on data that came
 from outside the type system. Text fields are trimmed in the schema (`createdBy`).
+
+### Database
+
+Never edit a migration that has been applied; add a new numbered file in `db/migrations/`.
+Two bookings in a room cannot overlap even if made at the same time: the `bookings_no_overlap`
+constraint enforces it, and the repository reports it as `BookingOverlapError`. Writes to a room
+also lock that room, because simultaneous writes would otherwise deadlock on the constraint.
+A write returns the row it wrote (`RETURNING`), never a later read that may see another request's
+change; `remove` reports whether it removed anything, so a second simultaneous cancel is a 404.
+Tests and e2e ignore `DATABASE_URL`. PGlite has a single connection, so it cannot show two
+connections competing; tests show a lock is held instead, by checking `pg_locks` from a trigger or
+a migration. Races within one process (`Promise.all` of route calls) do interleave and are tested.
 
 ### Member identity
 
@@ -99,7 +112,7 @@ bookings in chronological order, each with its own date; it is not a "today" vie
 
 - `tests/acceptance/` — one `describe` per spec rule (named with the rule text), one `it` per
   example, through the typed client. They run in-process (no HTTP), via
-  `tests/support/in-process-client.ts`. Reset state with `resetBookingRepository()` in `beforeEach`.
+  `tests/support/in-process-client.ts`. Reset state with `await resetBookingRepository()` in `beforeEach`.
 - Acceptance files nest `describe(feature)` → `describe(rule text)` → `it("the one where …")`. Edge
   cases go in the unit, api or db tests, not acceptance. Shared date helper: `tests/support/dates.ts`.
   `anonymousClient` (in-process-client) sends no identity headers, for the "no identity" example.
@@ -128,8 +141,8 @@ Rules for tests:
 
 This is a **Spec-Driven Development (SDD)** training project for a meeting-room booking app.
 The "book a room" and "cancel a booking" features are implemented end to end: domain rules
-(`domain/booking.ts`), the SQLite repository (in-memory, kept on `globalThis` so it survives dev
-hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), and the booking UI at
+(`domain/booking.ts`), the Postgres repository (its database is kept on `globalThis` so it survives
+dev hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), and the booking UI at
 `/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
 Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones,
@@ -137,7 +150,8 @@ authentication. Member identity is built rule by rule (see `doc/specs/book-a-roo
 `doc/specs/cancel-a-booking.md`): the email, creator-from-identity, display-name-only, remembering
 the member between visits (`lib/member-store.ts`, a stub via `localStorage`, not a login), and
 showing a member which bookings in a schedule are theirs are all done.
-Persistence is in-memory only. `src/` is empty.
+With `DATABASE_URL` set, the app connects to that Postgres server; without it, it uses an
+in-memory PGlite database that is lost when the process stops. `src/` is empty.
 
 ## Development Process
 
@@ -204,7 +218,9 @@ one is green.
 - `npm run lint` — ESLint (flat config in `eslint.config.mjs`, extends `eslint-config-next`)
 - `npm test` — run the full Vitest suite once (`vitest run`)
 - `npm run test:watch` — Vitest in watch mode
-- `npm run test:e2e` — Playwright journeys (starts `npm run dev` itself, or reuses a server already on port 3000)
+- `npm run test:e2e` — Playwright journeys. They start their own dev server on port 3100 with
+  `DATABASE_URL` blank (or reuse one already on 3100), never the one on 3000. Next.js allows one
+  `next dev` per project, so stop `npm run dev` before running them.
 - Run a single test file: `npx vitest run <path-to-test-file>`
 - Run a single test by name: `npx vitest run -t "<test name>"`
 - Type-check without emitting: `npx tsc --noEmit`

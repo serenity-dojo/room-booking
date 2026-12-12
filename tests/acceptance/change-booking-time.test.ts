@@ -14,8 +14,8 @@ const BOB = { email: "bob@example.com", name: "Bob Ndlovu" };
 
 describe("Change the Time of a Booking", () => {
   describe("Must change the booking's time while keeping its room, creator and id", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where Alice changes her Boardroom booking from 2pm-3pm tomorrow to 4pm-5pm tomorrow, and the schedule shows the new time for the same booking", async () => {
@@ -94,8 +94,8 @@ describe("Change the Time of a Booking", () => {
   });
 
   describe("Must refuse a new time that overlaps another booking in the same room", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where Bob has a separate Boardroom booking 4pm-5pm, and Alice tries to change her booking to 4:30pm-5:30pm - refused (409), same as creating a conflicting booking", async () => {
@@ -160,8 +160,8 @@ describe("Change the Time of a Booking", () => {
   });
 
   describe("Must apply the same minimum-duration, reversed-time and future-start checks to the new time as creating a booking", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where Alice tries to change her booking to a new zero-length time (3pm-3pm) - rejected (400), same as creating one", async () => {
@@ -208,8 +208,8 @@ describe("Change the Time of a Booking", () => {
   });
 
   describe("Must only let the member who created a booking change its time", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     async function aliceBooksTheBoardroom() {
@@ -299,8 +299,8 @@ describe("Change the Time of a Booking", () => {
   });
 
   describe("Must refuse to change the time of a booking that does not exist", () => {
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
     });
 
     it("the one where a member tries to change the time of booking id 'no-such-booking' - rejected (404)", async () => {
@@ -339,8 +339,8 @@ describe("Change the Time of a Booking", () => {
     const MINUTE_MS = 60 * 1000;
     const HOUR_MS = 60 * MINUTE_MS;
 
-    beforeEach(() => {
-      resetBookingRepository();
+    beforeEach(async () => {
+      await resetBookingRepository();
       vi.useFakeTimers();
     });
 
