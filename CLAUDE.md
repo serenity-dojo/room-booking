@@ -8,10 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 domain/ — business rules, Zod types and the room list (`rooms.ts`). Pure: no framework or DB imports.
 db/ — the Postgres repository (implements the domain repository interface), the connection
-(`database.ts`) and plain SQL migrations (`migrations/`, applied in name order at start-up).
+(`database.ts`) and plain SQL migrations (`migrations/`, applied in name order; see Deployment).
 app/api/ — thin route handlers: validate, call the domain, respond.
 app/book/ — the booking page (`page.tsx`, a client component that wires things up) and `BookingForm`.
-lib/ — the typed API client (`api-client.ts`) and time helpers (`time.ts`).
+lib/ — the typed API client (`api-client.ts`), time helpers (`time.ts`) and settings (`settings.ts`).
+instrumentation.ts (and `instrumentation-node.ts`) — checks the settings as the server starts, and exits if they are wrong.
 tests/ — Vitest. `e2e/` — Playwright.
 
 Files in `domain/` may import only other files in `domain/` and `zod`, even if the import is
@@ -58,6 +59,13 @@ change; `remove` reports whether it removed anything, so a second simultaneous c
 Tests and e2e ignore `DATABASE_URL`. PGlite has a single connection, so it cannot show two
 connections competing; tests show a lock is held instead, by checking `pg_locks` from a trigger or
 a migration. Races within one process (`Promise.all` of route calls) do interleave and are tested.
+
+### Settings
+
+`lib/settings.ts` is the only reader of the app's environment variables: add a setting to its Zod
+schema and call `readSettings()`, never `process.env.X`. An error names the setting, never its value
+(`DATABASE_URL` holds a password). A blank setting counts as missing. `DATABASE_URL` is required in
+production (`next start` counts as production) and optional elsewhere.
 
 ### Member identity
 
@@ -150,8 +158,17 @@ authentication. Member identity is built rule by rule (see `doc/specs/book-a-roo
 `doc/specs/cancel-a-booking.md`): the email, creator-from-identity, display-name-only, remembering
 the member between visits (`lib/member-store.ts`, a stub via `localStorage`, not a login), and
 showing a member which bookings in a schedule are theirs are all done.
-With `DATABASE_URL` set, the app connects to that Postgres server; without it, it uses an
-in-memory PGlite database that is lost when the process stops. `src/` is empty.
+With `DATABASE_URL` set, the app connects to that Postgres server; without it (never in production),
+it uses an in-memory PGlite database that is lost when the process stops. `src/` is empty.
+
+### Deployment
+
+Vercel, with a Neon database in `DATABASE_URL`. `npm run build` runs `next build`, then
+`db:migrate`, which fails the deployment if the database cannot be migrated. In production the app
+does not migrate at start-up; in development it does. The previous version is still serving while
+the build migrates, so a migration must keep working with it.
+Neon's URL goes through a transaction pooler: only use locks that belong to a transaction
+(`pg_advisory_xact_lock`), never to a session.
 
 ## Development Process
 
@@ -214,7 +231,9 @@ one is green.
 ## Commands
 
 - `npm run dev` — start the dev server
-- `npm run build` / `npm run start` — production build / serve
+- `npm run build` / `npm run start` — production build / serve. Both need `DATABASE_URL`, and the
+  build migrates that database. To only check that the app compiles: `npx next build`
+- `npm run db:migrate` — apply pending migrations to the database in `DATABASE_URL`
 - `npm run lint` — ESLint (flat config in `eslint.config.mjs`, extends `eslint-config-next`)
 - `npm test` — run the full Vitest suite once (`vitest run`)
 - `npm run test:watch` — Vitest in watch mode

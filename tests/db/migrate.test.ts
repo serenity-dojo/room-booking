@@ -93,4 +93,55 @@ describe("migrate", () => {
     expect(await migrate(client, directory)).toEqual(["0001_check_lock.sql"]);
     expect((await client.query(migrationLockHeld)).rows).toEqual([]);
   });
+
+  // Behind a transaction pooler (Neon's default URL), each transaction may get
+  // a different server connection. A lock taken outside one could be left held.
+  it("takes its locks inside transactions, so it works through a connection pooler", async () => {
+    await migration("0001_create.sql", "CREATE TABLE a (x int);");
+    const lockedInTransaction: boolean[] = [];
+    let inTransaction = false;
+
+    await migrate(
+      {
+        query: (sql, params) => {
+          if (/advisory/.test(sql)) lockedInTransaction.push(inTransaction);
+          return client.query(sql, params);
+        },
+        exec: (sql) => {
+          if (sql === "BEGIN") inTransaction = true;
+          if (sql === "COMMIT" || sql === "ROLLBACK") inTransaction = false;
+          return client.exec(sql);
+        },
+      },
+      directory
+    );
+
+    expect(lockedInTransaction).not.toEqual([]);
+    expect(lockedInTransaction).not.toContain(false);
+  });
+
+  it("skips a migration that another process applied while it waited for the lock", async () => {
+    await migration("0001_create.sql", "CREATE TABLE a (x int);");
+    let locks = 0;
+
+    const applied = await migrate(
+      {
+        // The first lock guards schema_migrations, the second the migration.
+        // The other process finishes just before this one gets the second.
+        query: async (sql, params) => {
+          if (/advisory/.test(sql) && ++locks === 2) {
+            await client.exec("COMMIT");
+            await migrate(client, directory);
+            await client.exec("BEGIN");
+          }
+          return client.query(sql, params);
+        },
+        exec: (sql) => client.exec(sql),
+      },
+      directory
+    );
+
+    expect(locks).toBe(2);
+    expect(applied).toEqual([]);
+  });
 });

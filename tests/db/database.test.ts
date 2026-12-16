@@ -84,4 +84,44 @@ describe("choosing the database", () => {
       logged.mockRestore();
     }
   });
+
+  it("refuses to fall back to an in-memory database in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", undefined);
+    const { openDatabase } = await import("@/db/database");
+
+    await expect(openDatabase()).rejects.toThrow(/required in production/);
+  });
+
+  it.each([
+    { NODE_ENV: "production", migrates: false },
+    { NODE_ENV: "development", migrates: true },
+  ])(
+    "migrates the server's database on opening it: $migrates in $NODE_ENV",
+    async ({ NODE_ENV, migrates }) => {
+      const statements: string[] = [];
+      const run = async (sql: string) => {
+        statements.push(sql);
+        return { rows: [{ name: "already applied" }] };
+      };
+      class FakePool extends EventEmitter {
+        connect = async () => ({ query: run, release: () => {} });
+        query = run;
+        end = async () => {};
+      }
+      vi.doMock("pg", () => ({ Pool: FakePool }));
+      try {
+        const { openDatabase } = await import("@/db/database");
+        vi.stubEnv("NODE_ENV", NODE_ENV);
+        vi.stubEnv("DATABASE_URL", "postgres://example/bookings");
+        await openDatabase();
+
+        expect(statements.some((sql) => sql.includes("schema_migrations"))).toBe(
+          migrates
+        );
+      } finally {
+        vi.doUnmock("pg");
+      }
+    }
+  );
 });

@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Room Booking
 
-## Getting Started
+The companion code for the Udemy course **Full-Stack Spec-Driven Development in TypeScript with AI**.
 
-First, run the development server:
+A meeting-room booking app built with Next.js, TypeScript, Zod, Vitest and Playwright, developed with Claude Code one specification at a time.
+
+## Getting started
+
+You need a recent LTS version of Node.js (20 or later), Git, VS Code and Claude Code. Then:
 
 ```bash
+git clone https://github.com/serenity-dojo/room-booking.git
+cd room-booking
+git switch section-3/start      # or whichever section you're starting
+npm install
+npx playwright install
+npm test
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app runs at http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Branches
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Each section of the course that involves code has two branches:
 
-## Learn More
+- `section-N/start`: the code at the start of section N
+- `section-N/solution`: the code at the end of section N
 
-To learn more about Next.js, take a look at the following resources:
+Start from a section's `start` branch and work along with the videos. If you get stuck, compare your work with its `solution` branch, or switch to the next section's `start` branch to catch up:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+git switch section-12/start
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`main` holds the starting point for the very first section.
 
-## Deploy on Vercel
+## Useful commands
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the unit and acceptance tests (and, from Section 11, the architecture check) |
+| `npm run test:e2e` | Runs the Playwright journeys |
+| `npx tsc --noEmit` | Type-checks the code |
+| `npm run lint` | Lints the code |
+| `npm run dev` | Starts the app at http://localhost:3000 |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Claude Code skills
+
+The `.claude/skills/` folder holds the skills used throughout the course: `/discover`, `/accept`, `/tdd` and `/review`. They appear on the branches from the section where the course introduces them.
+
+## Deploying your own copy
+
+The deployment section uses your own copy of the repository. Fork this repository on GitHub, then import your fork into Vercel and add a Neon database, as shown in the course.
+
+Never commit connection strings, passwords or other secrets.
