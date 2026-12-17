@@ -287,4 +287,4 @@ When implementing booking logic, treat `doc/specs/*.md` as the source of truth f
 
 ## Notes on tooling versions
 
-`next@16.2.10` and `react@19.2.4` are installed, and `node_modules/next/dist/docs/` exists. Read the relevant guide there before using a Next.js API, as AGENTS.md says.
+`next@16.5.3` and `react@19.2.4` are installed, and `node_modules/next/dist/docs/` exists. Read the relevant guide there before using a Next.js API, as AGENTS.md says.
