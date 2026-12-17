@@ -773,6 +773,18 @@ describe("toPublicBooking", () => {
     });
   });
 
+  it("does not mark the booking as the viewer's when neither the viewer nor the booking has an email", () => {
+    const noEmail: Booking = {
+      id: "no-email",
+      roomId: "boardroom",
+      startTime: at(60),
+      endTime: at(120),
+      createdBy: "Alice Chen",
+    };
+
+    expect(toPublicBooking(noEmail)).toMatchObject({ isYours: false });
+  });
+
   it("never exposes the creator's email, win or lose the isYours match", () => {
     expect(toPublicBooking(created, "alice@example.com")).not.toHaveProperty(
       "createdByEmail"
