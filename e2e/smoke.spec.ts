@@ -39,3 +39,20 @@ for (const { action, method, path } of REQUESTS) {
     }
   );
 }
+
+test("sends the security headers with pages and API responses", { tag: "@smoke" }, async ({
+  request,
+}) => {
+  for (const path of ["/book", "/api/bookings?roomId=boardroom"]) {
+    const headers = (await request.get(path)).headers();
+
+    expect(headers).toMatchObject({
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "strict-origin-when-cross-origin",
+    });
+    expect(headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers).not.toHaveProperty("x-powered-by");
+  }
+});

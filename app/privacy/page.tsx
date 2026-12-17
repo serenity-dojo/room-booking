@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import SiteHeader from "../SiteHeader";
 
 export const metadata: Metadata = {
-  title: "Privacy policy – Room Booking",
+  title: "Privacy policy",
   description: "What Room Booking does with your Google account's details.",
 };
 
@@ -52,12 +52,8 @@ const SECTIONS = [
 
 export default function PrivacyPage() {
   return (
-    <div className="flex min-h-full flex-col bg-slate-100">
-      <header className="bg-blue-950 px-8 py-5">
-        <Link href="/book" className="font-serif text-2xl font-bold text-white">
-          Room Booking
-        </Link>
-      </header>
+    <div className="flex min-h-full flex-1 flex-col bg-slate-100">
+      <SiteHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-8 py-10">
         <h1 className="mb-2 font-serif text-3xl font-bold text-slate-900">
           Privacy policy
