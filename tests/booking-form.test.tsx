@@ -546,7 +546,7 @@ describe("BookingForm cancelling a booking", () => {
     const { client } = recordingClient(
       undefined,
       cancelFailsWith(400, {
-        error: "A booking can no longer be cancelled once it has started",
+        error: "This booking has already started, so it can no longer be changed or cancelled",
       })
     );
     renderForm(client, { bookings: [ownBooking] });
@@ -554,7 +554,7 @@ describe("BookingForm cancelling a booking", () => {
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "A booking can no longer be cancelled once it has started"
+      "This booking has already started, so it can no longer be changed or cancelled"
     );
   });
 

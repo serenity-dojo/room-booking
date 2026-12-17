@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/bookings/route";
 import { DELETE, PATCH } from "@/app/api/bookings/[id]/route";
 import { BookingSchema } from "@/domain/booking";
@@ -6,6 +6,7 @@ import { resetBookingRepository } from "@/db/booking-repository";
 import { signInHeader } from "../support/sign-in";
 
 const ALICE = { email: "alice@example.com", name: "Alice Chen" };
+const BOB = { email: "bob@example.com", name: "Bob Ndlovu" };
 
 beforeEach(async () => {
   await resetBookingRepository();
@@ -31,26 +32,30 @@ function validBooking(extra: Record<string, unknown> = {}): string {
   });
 }
 
-async function patchRaw(id: string, body: string): Promise<Request> {
+async function patchRaw(
+  id: string,
+  body: string,
+  member = ALICE
+): Promise<Request> {
   return new Request(`http://localhost/api/bookings/${id}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
-      Cookie: await signInHeader(ALICE),
+      Cookie: await signInHeader(member),
     },
     body,
   });
 }
 
-async function patch(id: string, body: string) {
-  return PATCH(await patchRaw(id, body), { params: Promise.resolve({ id }) });
+async function patch(id: string, body: string, member = ALICE) {
+  return PATCH(await patchRaw(id, body, member), { params: Promise.resolve({ id }) });
 }
 
-async function cancel(id: string) {
+async function cancel(id: string, member = ALICE) {
   const request = new Request(`http://localhost/api/bookings/${id}`, {
     method: "DELETE",
     headers: {
-      Cookie: await signInHeader(ALICE),
+      Cookie: await signInHeader(member),
     },
   });
   return DELETE(request, { params: Promise.resolve({ id }) });
@@ -172,5 +177,50 @@ describe("PATCH and DELETE of one booking sent at the same time", () => {
     expect(cancelled.status).toBe(204);
     expect([200, 404]).toContain(changed.status);
     expect((await cancel(id)).status).toBe(404);
+  });
+});
+
+// Changing a time and cancelling are refused for the same reasons, so the
+// reasons have to make sense for both.
+describe("the reason /api/bookings/[id] gives for a refusal", () => {
+  const NEW_TIMES = JSON.stringify({
+    startTime: "2099-02-01T09:00:00.000Z",
+    endTime: "2099-02-01T10:00:00.000Z",
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("says a booking that has started can be neither changed nor cancelled", async () => {
+    const id = await createBooking();
+    vi.setSystemTime(Date.now() + 2 * 24 * 3_600_000);
+    const error =
+      "This booking has already started, so it can no longer be changed or cancelled";
+
+    const changed = await patch(id, NEW_TIMES);
+    const cancelled = await cancel(id);
+
+    expect(changed.status).toBe(400);
+    expect(await changed.json()).toEqual({ error });
+    expect(cancelled.status).toBe(400);
+    expect(await cancelled.json()).toEqual({ error });
+  });
+
+  it("says only the creator may change or cancel a booking", async () => {
+    const id = await createBooking();
+    const error = "Only the member who created a booking may change or cancel it";
+
+    const changed = await patch(id, NEW_TIMES, BOB);
+    const cancelled = await cancel(id, BOB);
+
+    expect(changed.status).toBe(403);
+    expect(await changed.json()).toEqual({ error });
+    expect(cancelled.status).toBe(403);
+    expect(await cancelled.json()).toEqual({ error });
   });
 });
