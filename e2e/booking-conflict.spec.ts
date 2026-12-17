@@ -1,24 +1,16 @@
-import { expect, test } from "@playwright/test";
-import { identify, randomFutureSlot, uniqueName } from "./support";
+import { expect, test } from "./fixtures";
+import { randomFutureSlot } from "./support";
 
 test("shows a clear message when a slot is already booked", async ({
-  page,
+  bookingPage,
+  member,
 }) => {
-  const { start, end } = randomFutureSlot();
+  const slot = randomFutureSlot();
 
-  await page.goto("/book");
-  await identify(page, uniqueName("Booker"));
-  await page.getByLabel("Room").selectOption({ label: "Room C" });
-  await page.getByLabel("Start").fill(start);
-  await page.getByLabel("End").fill(end);
-  await page.getByRole("button", { name: "Book room" }).click();
-  await expect(page.getByRole("status")).toHaveText(/booked/i);
+  await bookingPage.openAs(member);
+  await bookingPage.book("Room C", slot);
+  await expect(bookingPage.confirmation).toHaveText(/booked/i);
 
-  await page.getByLabel("Start").fill(start);
-  await page.getByLabel("End").fill(end);
-  await page.getByRole("button", { name: "Book room" }).click();
-
-  await expect(
-    page.getByRole("alert").filter({ hasText: /already booked/i })
-  ).toBeVisible();
+  await bookingPage.book("Room C", slot);
+  await expect(bookingPage.error).toHaveText(/already booked/i);
 });
