@@ -159,7 +159,7 @@ describe("Change the Time of a Booking", () => {
     });
   });
 
-  describe("Must apply the same minimum-duration, reversed-time and future-start checks to the new time as creating a booking", () => {
+  describe("Must apply the same minimum-duration, maximum-duration, reversed-time and future-start checks to the new time as creating a booking", () => {
     beforeEach(async () => {
       await resetBookingRepository();
     });
@@ -178,6 +178,28 @@ describe("Change the Time of a Booking", () => {
         changeBookingTime(
           aliceBooking.id,
           { startTime: tomorrowAt(15), endTime: tomorrowAt(15) },
+          ALICE
+        )
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("the one where Alice tries to change her booking to a new time lasting 25 hours - rejected (400), same as creating one", async () => {
+      const aliceBooking = await createBooking(
+        {
+          roomId: "boardroom",
+          startTime: "2099-08-10T14:00:00.000Z",
+          endTime: "2099-08-10T15:00:00.000Z",
+        },
+        ALICE
+      );
+
+      await expect(
+        changeBookingTime(
+          aliceBooking.id,
+          {
+            startTime: "2099-08-10T14:00:00.000Z",
+            endTime: "2099-08-11T15:00:00.000Z",
+          },
           ALICE
         )
       ).rejects.toMatchObject({ status: 400 });
@@ -414,21 +436,21 @@ describe("Change the Time of a Booking", () => {
       });
     });
 
-    describe("multi-day booking (Friday 4pm to Monday 9am)", () => {
-      const FRIDAY_4PM = new Date("2026-08-14T16:00:00.000Z");
-      const MONDAY_9AM = new Date(FRIDAY_4PM.getTime() + 65 * HOUR_MS);
-      const BEFORE_FRIDAY_4PM = new Date(FRIDAY_4PM.getTime() - HOUR_MS);
-      const FRIDAY_NOON = new Date(FRIDAY_4PM.getTime() - 4 * HOUR_MS);
-      const FRIDAY_5PM = new Date(FRIDAY_4PM.getTime() + HOUR_MS);
-      const MONDAY_10AM = new Date(MONDAY_9AM.getTime() + HOUR_MS);
+    describe("overnight booking (Friday 8pm to Saturday 6am)", () => {
+      const FRIDAY_8PM = new Date("2026-08-14T20:00:00.000Z");
+      const SATURDAY_6AM = new Date(FRIDAY_8PM.getTime() + 10 * HOUR_MS);
+      const FRIDAY_11AM = new Date(FRIDAY_8PM.getTime() - 9 * HOUR_MS);
+      const FRIDAY_NOON = new Date(FRIDAY_8PM.getTime() - 8 * HOUR_MS);
+      const FRIDAY_9PM = new Date(FRIDAY_8PM.getTime() + HOUR_MS);
+      const SATURDAY_7AM = new Date(SATURDAY_6AM.getTime() + HOUR_MS);
 
-      it("the one where Alice's Boardroom booking runs from Friday 4pm to Monday 9am, and on Friday at noon she changes it to Friday 5pm-Monday 10am - accepted, since it has not started yet", async () => {
-        vi.setSystemTime(BEFORE_FRIDAY_4PM);
+      it("the one where Alice's Boardroom booking runs from Friday 8pm to Saturday 6am, and on Friday at noon she changes it to Friday 9pm-Saturday 7am - accepted, since it has not started yet", async () => {
+        vi.setSystemTime(FRIDAY_11AM);
         const created = await createBooking(
           {
             roomId: "boardroom",
-            startTime: FRIDAY_4PM.toISOString(),
-            endTime: MONDAY_9AM.toISOString(),
+            startTime: FRIDAY_8PM.toISOString(),
+            endTime: SATURDAY_6AM.toISOString(),
           },
           ALICE
         );
@@ -437,16 +459,16 @@ describe("Change the Time of a Booking", () => {
         const changed = await changeBookingTime(
           created.id,
           {
-            startTime: FRIDAY_5PM.toISOString(),
-            endTime: MONDAY_10AM.toISOString(),
+            startTime: FRIDAY_9PM.toISOString(),
+            endTime: SATURDAY_7AM.toISOString(),
           },
           ALICE
         );
 
         expect(changed).toMatchObject({
           id: created.id,
-          startTime: FRIDAY_5PM.toISOString(),
-          endTime: MONDAY_10AM.toISOString(),
+          startTime: FRIDAY_9PM.toISOString(),
+          endTime: SATURDAY_7AM.toISOString(),
         });
       });
     });

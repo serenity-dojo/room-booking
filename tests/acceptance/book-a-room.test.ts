@@ -171,6 +171,54 @@ describe("Meetings must be at least 1 minute long", () => {
   });
 });
 
+describe("Must refuse a booking longer than 24 hours", () => {
+  beforeEach(async () => {
+    await resetBookingRepository();
+  });
+
+  it("the one where a booking lasts exactly 24 hours, and it is accepted", async () => {
+    await expect(
+      createBooking(
+        {
+          roomId: "boardroom",
+          startTime: "2099-08-10T14:00:00.000Z",
+          endTime: "2099-08-11T14:00:00.000Z",
+        },
+        ALICE
+      )
+    ).resolves.toMatchObject({
+      startTime: "2099-08-10T14:00:00.000Z",
+      endTime: "2099-08-11T14:00:00.000Z",
+    });
+  });
+
+  it("the one where a booking lasts 24 hours and 1 millisecond, and it is rejected (400)", async () => {
+    await expect(
+      createBooking(
+        {
+          roomId: "boardroom",
+          startTime: "2099-08-10T14:00:00.000Z",
+          endTime: "2099-08-11T14:00:00.001Z",
+        },
+        ALICE
+      )
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("the one where a booking lasts 25 hours with the start and end reversed, and it is rejected (400)", async () => {
+    await expect(
+      createBooking(
+        {
+          roomId: "boardroom",
+          startTime: "2099-08-11T15:00:00.000Z",
+          endTime: "2099-08-10T14:00:00.000Z",
+        },
+        ALICE
+      )
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe("If the end time is not after the start time then reverse the times when making the booking", () => {
   beforeEach(async () => {
     await resetBookingRepository();

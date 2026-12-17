@@ -268,7 +268,7 @@ Features are discovered as specs _before_ code is written, using Example Mapping
 - Finalized specs are saved to `doc/specs/<feature>.md` and only after explicit user approval.
 - `doc/specs/book-a-room.md` and `doc/specs/cancel-a-booking.md` are the current specs.
   `book-a-room.md` covers: reserving a room for a slot, no overlapping bookings per room
-  (per-room only), minimum 1 minute, reversed times are swapped, start must be in the future,
+  (per-room only), minimum 1 minute, maximum 24 hours, reversed times are swapped, start must be in the future,
   recording room and creator, and only existing rooms can be booked.
   `cancel-a-booking.md` covers: freeing the slot on cancellation, only the creator may cancel,
   cancelling a booking that does not exist, only cancelling a booking that has not started yet,

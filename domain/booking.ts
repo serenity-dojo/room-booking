@@ -110,6 +110,16 @@ export class BookingTooShortError extends BookingRuleViolationError {
   }
 }
 
+const HOUR_MS = 60 * 60_000;
+const MAX_DURATION_MS = 24 * HOUR_MS;
+
+export class BookingTooLongError extends BookingRuleViolationError {
+  constructor() {
+    super(`A booking can be at most ${MAX_DURATION_MS / HOUR_MS} hours long`);
+    this.name = "BookingTooLongError";
+  }
+}
+
 export class BookingNotInFutureError extends BookingRuleViolationError {
   constructor() {
     super("A booking's start time must be in the future");
@@ -169,9 +179,9 @@ export function overlapsAny(
 }
 
 // Reverses a start/end pair whose end is before its start, and enforces the
-// future-start and minimum-duration rules on the corrected interval. Shared
-// by creating a booking and changing one's time — the same rules, applied
-// to whichever new start/end is being proposed.
+// future-start, minimum-duration and maximum-duration rules on the corrected
+// interval. Shared by creating a booking and changing one's time — the same
+// rules, applied to whichever new start/end is being proposed.
 function normalizeTimes<T extends { startTime: string; endTime: string }>(
   input: T
 ): { normalized: T; newStart: number; newEnd: number } {
@@ -191,6 +201,10 @@ function normalizeTimes<T extends { startTime: string; endTime: string }>(
 
   if (newEnd - newStart < MIN_DURATION_MS) {
     throw new BookingTooShortError();
+  }
+
+  if (newEnd - newStart > MAX_DURATION_MS) {
+    throw new BookingTooLongError();
   }
 
   return { normalized, newStart, newEnd };
@@ -247,7 +261,7 @@ export async function cancelBooking(
 // booking's own start instant has passed its time can no longer be changed
 // at all, regardless of the time of day or how many days it spans — same
 // strict server-clock check as cancelling. The new time is reversed,
-// future-start and minimum-duration checked exactly as a new booking's
+// future-start, minimum- and maximum-duration checked exactly as a new booking's
 // would be, then must not overlap another booking in the same room, same
 // per-room overlap rule as creating a booking — but the booking being
 // changed is excluded from its own check, so a new time overlapping its own
