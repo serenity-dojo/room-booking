@@ -130,6 +130,10 @@ bookings in chronological order, each with its own date; it is not a "today" vie
 - Component tests (`tests/*.test.tsx`) use jsdom, selected per file with
   `// @vitest-environment jsdom`. Query by label and role. Shared helpers are in `tests/support/`.
 - `e2e/` — Playwright journeys, excluded from Vitest.
+  Specs import `test` and `expect` from `e2e/fixtures.ts` and read as user behaviour: no selectors in a
+  spec. Page objects (`e2e/pages/`) hold the locators and actions; assertions stay in the specs, on the
+  locators they expose. The `member` fixture is a unique member whose bookings are cancelled when the
+  test ends, even if it fails: book as that member, never another. Test data is in `e2e/support.ts`.
 
 Rules for tests:
 
@@ -141,7 +145,7 @@ Rules for tests:
 - Test doubles must behave like the real thing: a created booking is a full `Booking`, mock
   responses carry `ok`, client doubles reject with `ApiError` for error statuses.
 - e2e runs against a dev server whose in-memory database persists across runs, so slots come
-  from `randomFutureSlot()` and names from `uniqueName()`.
+  from `randomFutureSlot()` and names from the `member` fixture.
 - Boundary tests should be checked by temporarily flipping the comparison (`<=` / `<`) and
   confirming they fail.
 
@@ -169,6 +173,12 @@ does not migrate at start-up; in development it does. The previous version is st
 the build migrates, so a migration must keep working with it.
 Neon's URL goes through a transaction pooler: only use locks that belong to a transaction
 (`pg_advisory_xact_lock`), never to a session.
+
+After each successful Vercel deployment (production or preview), `.github/workflows/smoke.yml` runs the
+`@smoke` journey against the URL just deployed. If Deployment Protection covers that URL, the repository
+needs the secret `VERCEL_AUTOMATION_BYPASS_SECRET`.
+A `@smoke` journey runs against the real database, so it must cancel what it books and use the `member`
+fixture, which cleans up if it fails. With `PLAYWRIGHT_BASE_URL` set, `playwright.config.ts` runs nothing else.
 
 ## Development Process
 
@@ -240,6 +250,8 @@ one is green.
 - `npm run test:e2e` — Playwright journeys. They start their own dev server on port 3100 with
   `DATABASE_URL` blank (or reuse one already on 3100), never the one on 3000. Next.js allows one
   `next dev` per project, so stop `npm run dev` before running them.
+- `npm run test:smoke` — only the `@smoke` journey, locally, or against a deployed site:
+  `PLAYWRIGHT_BASE_URL=https://… npm run test:smoke`
 - Run a single test file: `npx vitest run <path-to-test-file>`
 - Run a single test by name: `npx vitest run -t "<test name>"`
 - Type-check without emitting: `npx tsc --noEmit`

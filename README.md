@@ -41,6 +41,7 @@ git switch section-12/start
 |---|---|
 | `npm test` | Runs the unit and acceptance tests (and, from Section 11, the architecture check) |
 | `npm run test:e2e` | Runs the Playwright journeys |
+| `npm run test:smoke` | Runs only the smoke test (set `PLAYWRIGHT_BASE_URL` to check a deployed site) |
 | `npx tsc --noEmit` | Type-checks the code |
 | `npm run lint` | Lints the code |
 | `npm run dev` | Starts the app at http://localhost:3000 |
@@ -52,5 +53,7 @@ The `.claude/skills/` folder holds the skills used throughout the course: `/disc
 ## Deploying your own copy
 
 The deployment section uses your own copy of the repository. Fork this repository on GitHub, then import your fork into Vercel and add a Neon database, as shown in the course.
+
+After each successful deployment, GitHub Actions runs a smoke test against the deployed URL. If Vercel's Deployment Protection covers that URL, create a "Protection Bypass for Automation" secret in the Vercel project's settings and add it to your GitHub repository as an Actions secret named `VERCEL_AUTOMATION_BYPASS_SECRET`.
 
 Never commit connection strings, passwords or other secrets.
