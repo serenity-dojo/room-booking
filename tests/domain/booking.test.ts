@@ -5,6 +5,7 @@ import {
   BookingNotFoundError,
   BookingNotOwnedError,
   BookingOverlapError,
+  BookingTooLongError,
   BookingTooShortError,
   cancelBooking,
   changeBookingTime,
@@ -144,6 +145,43 @@ describe("createBooking", () => {
       expect(
         await createBooking(inMemoryRepository(), request(10, 11))
       ).toMatchObject({ roomId: "boardroom" });
+    });
+  });
+
+  describe("maximum duration", () => {
+    const DAY = 24 * 60;
+
+    it("accepts exactly 24 hours", async () => {
+      expect(
+        await createBooking(inMemoryRepository(), request(10, 10 + DAY))
+      ).toMatchObject({ startTime: at(10), endTime: at(10 + DAY) });
+    });
+
+    it("rejects 1 millisecond over 24 hours, and creates nothing", async () => {
+      const repository = inMemoryRepository();
+      const input = {
+        ...request(10, 10 + DAY),
+        endTime: new Date(
+          NOW.getTime() + (10 + DAY) * MINUTE + 1
+        ).toISOString(),
+      };
+
+      await expect(createBooking(repository, input)).rejects.toThrow(
+        BookingTooLongError
+      );
+      expect(repository.created).toEqual([]);
+    });
+
+    it("judges a reversed pair by its corrected length", async () => {
+      await expect(
+        createBooking(inMemoryRepository(), request(10 + DAY + 60, 10))
+      ).rejects.toThrow(BookingTooLongError);
+    });
+
+    it("tells the member what the limit is", async () => {
+      await expect(
+        createBooking(inMemoryRepository(), request(10, 10 + DAY + 60))
+      ).rejects.toThrow("A booking can be at most 24 hours long");
     });
   });
 
@@ -355,9 +393,9 @@ describe("cancelBooking", () => {
       ],
       ["overnight, not started yet (Tue 11pm-Wed 1am)", 9 * 60, 11 * 60, "cancels"],
       [
-        "started on an earlier day, still running (Mon 11pm-Wed 1am)",
+        "started on an earlier day, still running (Mon 11pm-Tue 3pm)",
         -15 * 60,
-        11 * 60,
+        1 * 60,
         "refuses",
       ],
     ])("%s -> %s", async (_label, startMin, endMin, outcome) => {
@@ -624,6 +662,39 @@ describe("changeBookingTime", () => {
     });
   });
 
+  describe("new time's maximum duration", () => {
+    const DAY = 24 * 60;
+
+    it("rejects a new time over 24 hours, and leaves the booking unchanged", async () => {
+      const existing = ownedBooking("existing", "alice@example.com", 60, 120);
+      const repository = inMemoryRepository([existing]);
+
+      await expect(
+        changeBookingTime(
+          repository,
+          existing.id,
+          { startTime: at(60), endTime: at(60 + DAY + 1) },
+          "alice@example.com"
+        )
+      ).rejects.toThrow(BookingTooLongError);
+      expect(await repository.findById(existing.id)).toEqual(existing);
+    });
+
+    it("lets a booking stored before the limit existed be shortened", async () => {
+      const long = ownedBooking("long", "alice@example.com", 60, 60 + 3 * DAY);
+      const repository = inMemoryRepository([long]);
+
+      const changed = await changeBookingTime(
+        repository,
+        long.id,
+        { startTime: at(60), endTime: at(60 + DAY) },
+        "alice@example.com"
+      );
+
+      expect(changed).toMatchObject({ endTime: at(60 + DAY) });
+    });
+  });
+
   describe("reversed new times", () => {
     it("swaps the new start and end when the end is before the start", async () => {
       const existing = ownedBooking("existing", "alice@example.com", 60, 120);
@@ -682,9 +753,9 @@ describe("changeBookingTime", () => {
       ],
       ["overnight, not started yet (Tue 11pm-Wed 1am)", 9 * 60, 11 * 60, "changes"],
       [
-        "started on an earlier day, still running (Mon 11pm-Wed 1am)",
+        "started on an earlier day, still running (Mon 11pm-Tue 3pm)",
         -15 * 60,
-        11 * 60,
+        1 * 60,
         "refuses",
       ],
     ])("%s -> %s", async (_label, startMin, endMin, outcome) => {
@@ -771,6 +842,18 @@ describe("toPublicBooking", () => {
     expect(toPublicBooking(noEmail, "alice@example.com")).toMatchObject({
       isYours: false,
     });
+  });
+
+  it("does not mark the booking as the viewer's when neither the viewer nor the booking has an email", () => {
+    const noEmail: Booking = {
+      id: "no-email",
+      roomId: "boardroom",
+      startTime: at(60),
+      endTime: at(120),
+      createdBy: "Alice Chen",
+    };
+
+    expect(toPublicBooking(noEmail)).toMatchObject({ isYours: false });
   });
 
   it("never exposes the creator's email, win or lose the isYours match", () => {

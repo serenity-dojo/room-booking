@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  anonymousClient,
   cancelBooking,
   createBooking,
   listBookingsForRoom,
@@ -144,17 +143,6 @@ describe("Cancel a Booking", () => {
       );
     });
 
-    it("the one where a cancel request with no identity at all is rejected (400) and the booking is kept", async () => {
-      const created = await aliceBooksTheBoardroom();
-
-      await expect(
-        anonymousClient.cancelBooking(created.id, ALICE)
-      ).rejects.toMatchObject({ status: 400 });
-
-      expect(await listBookingsForRoom("boardroom")).toContainEqual(
-        expect.objectContaining({ id: created.id })
-      );
-    });
   });
 
   describe("Must refuse to cancel a booking that does not exist", () => {
@@ -193,35 +181,35 @@ describe("Cancel a Booking", () => {
     // without a real-time sleep, so it's used here (not just in domain
     // tests) to set up these two scenarios.
     const HOUR_MS = 60 * 60 * 1000;
-    const FRIDAY_4PM = new Date("2026-08-14T16:00:00.000Z");
-    const MONDAY_9AM = new Date(FRIDAY_4PM.getTime() + 65 * HOUR_MS);
-    const BEFORE_FRIDAY_4PM = new Date(FRIDAY_4PM.getTime() - HOUR_MS);
-    const FRIDAY_NOON = new Date(FRIDAY_4PM.getTime() - 4 * HOUR_MS);
-    const SATURDAY_AFTERNOON = new Date(FRIDAY_4PM.getTime() + 24 * HOUR_MS);
+    const FRIDAY_8PM = new Date("2026-08-14T20:00:00.000Z");
+    const SATURDAY_6AM = new Date(FRIDAY_8PM.getTime() + 10 * HOUR_MS);
+    const FRIDAY_11AM = new Date(FRIDAY_8PM.getTime() - 9 * HOUR_MS);
+    const FRIDAY_NOON = new Date(FRIDAY_8PM.getTime() - 8 * HOUR_MS);
+    const SATURDAY_0030 = new Date(FRIDAY_8PM.getTime() + 4.5 * HOUR_MS);
 
     beforeEach(async () => {
       await resetBookingRepository();
       vi.useFakeTimers();
-      vi.setSystemTime(BEFORE_FRIDAY_4PM);
+      vi.setSystemTime(FRIDAY_11AM);
     });
 
     afterEach(() => {
       vi.useRealTimers();
     });
 
-    async function aliceBooksFridayToMonday() {
+    async function aliceBooksFridayNight() {
       return createBooking(
         {
           roomId: "boardroom",
-          startTime: FRIDAY_4PM.toISOString(),
-          endTime: MONDAY_9AM.toISOString(),
+          startTime: FRIDAY_8PM.toISOString(),
+          endTime: SATURDAY_6AM.toISOString(),
         },
         ALICE
       );
     }
 
-    it("the one where Alice books the Boardroom from Friday 4pm to Monday 9am, and cancels it on Friday at noon", async () => {
-      const created = await aliceBooksFridayToMonday();
+    it("the one where Alice books the Boardroom from Friday 8pm to Saturday 6am, and cancels it on Friday at noon", async () => {
+      const created = await aliceBooksFridayNight();
 
       vi.setSystemTime(FRIDAY_NOON);
 
@@ -230,10 +218,10 @@ describe("Cancel a Booking", () => {
       expect(await listBookingsForRoom("boardroom")).toEqual([]);
     });
 
-    it("the one where Alice's Boardroom booking runs from Friday 4pm to Monday 9am, and on Saturday she tries to cancel it - it is refused because it has already started, even though most of it is still to come", async () => {
-      const created = await aliceBooksFridayToMonday();
+    it("the one where Alice's Boardroom booking runs from Friday 8pm to Saturday 6am, and at 12:30am on Saturday she tries to cancel it - it is refused because it has already started, even though most of it is still to come", async () => {
+      const created = await aliceBooksFridayNight();
 
-      vi.setSystemTime(SATURDAY_AFTERNOON);
+      vi.setSystemTime(SATURDAY_0030);
 
       await expect(cancelBooking(created.id, ALICE)).rejects.toMatchObject({
         status: 400,
@@ -335,23 +323,6 @@ describe("Cancel a Booking", () => {
         "boardroom",
         BOB_CLAIMING_ALICE_CHEN
       );
-
-      expect(schedule).toEqual([
-        {
-          id: created.id,
-          roomId: "boardroom",
-          startTime: tomorrowAt(14),
-          endTime: tomorrowAt(15),
-          createdBy: "Alice Chen",
-          isYours: false,
-        },
-      ]);
-    });
-
-    it("the one where the schedule is viewed with no identity at all, and Alice's booking is not marked as anyone's", async () => {
-      const created = await aliceBooksTheBoardroom();
-
-      const schedule = await listBookingsForRoom("boardroom");
 
       expect(schedule).toEqual([
         {

@@ -114,6 +114,11 @@ describe("choosing the database", () => {
         const { openDatabase } = await import("@/db/database");
         vi.stubEnv("NODE_ENV", NODE_ENV);
         vi.stubEnv("DATABASE_URL", "postgres://example/bookings");
+        // Production also refuses to start without its sign-in settings.
+        vi.stubEnv("BETTER_AUTH_URL", "https://rooms.example.com");
+        vi.stubEnv("BETTER_AUTH_SECRET", "0123456789abcdef0123456789abcdef");
+        vi.stubEnv("GOOGLE_CLIENT_ID", "client-id");
+        vi.stubEnv("GOOGLE_CLIENT_SECRET", "client-secret");
         await openDatabase();
 
         expect(statements.some((sql) => sql.includes("schema_migrations"))).toBe(

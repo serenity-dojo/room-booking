@@ -8,39 +8,40 @@ import {
   useSyncExternalStore,
 } from "react";
 import BookingForm, { type BookingClient } from "./BookingForm";
-import IdentityPrompt from "./IdentityPrompt";
+import SignInPrompt from "./SignInPrompt";
 import {
-  clearMember,
-  getStoredMemberSnapshot,
-  parseStoredMember,
-  saveMember,
-  subscribeToMember,
-} from "@/lib/member-store";
-import type { MemberIdentity, PublicBooking } from "@/domain/booking";
+  signInWithGoogle,
+  signOut,
+  useSignedInMember,
+} from "@/lib/auth-client";
+import type { PublicBooking } from "@/domain/booking";
+import { signInFailureMessage } from "@/lib/sign-in-refusals";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient } from "@/lib/api-client";
 
 const api = createApiClient();
 
-async function fetchAllBookings(
-  identity?: MemberIdentity
-): Promise<PublicBooking[]> {
+async function fetchAllBookings(): Promise<PublicBooking[]> {
   const byRoom = await Promise.all(
-    ROOMS.map((room) => api.listBookingsForRoom(room.id, identity))
+    ROOMS.map((room) => api.listBookingsForRoom(room.id))
   );
   return byRoom.flat();
 }
 
-export default function BookPage() {
-  // undefined on the server and during hydration, so a returning member never
-  // sees the prompt flash before their stored identity is read.
-  const storedMember = useSyncExternalStore(
-    subscribeToMember,
-    getStoredMemberSnapshot,
-    () => undefined
+const subscribeToNothing = () => () => {};
+
+/** The query string, empty while the page renders on the server. */
+function useSearch(): string {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.search,
+    () => ""
   );
-  const member =
-    storedMember === undefined ? undefined : parseStoredMember(storedMember);
+}
+
+export default function BookPage() {
+  const search = useSearch();
+  const member = useSignedInMember();
   const [bookings, setBookings] = useState<PublicBooking[]>([]);
   // Read when the bookings load, not during render, so a render stays pure.
   const [now, setNow] = useState(() => Date.now());
@@ -49,18 +50,13 @@ export default function BookPage() {
   const latestLoad = useRef(0);
 
   // Only the most recently started load may update state, so a slow earlier
-  // response can't overwrite newer data. Depends on the raw stored string,
-  // not the `member` object: parseStoredMember returns a new object every
-  // call, so depending on it would recreate this callback (and re-run the
-  // effect below) on every render, looping forever.
+  // response can't overwrite newer data.
   const refreshBookings = useCallback(() => {
-    const identity =
-      storedMember === undefined
-        ? undefined
-        : (parseStoredMember(storedMember) ?? undefined);
+    // The schedule is only for signed-in members.
+    if (!member) return;
     const thisLoad = ++latestLoad.current;
     const isLatest = () => thisLoad === latestLoad.current;
-    fetchAllBookings(identity)
+    fetchAllBookings()
       .then((loaded) => {
         if (!isLatest()) return;
         setBookings(loaded);
@@ -71,33 +67,41 @@ export default function BookPage() {
         if (!isLatest()) return;
         setLoadError("Could not load bookings. Please try again.");
       });
-  }, [storedMember]);
+  }, [member]);
 
   useEffect(() => {
     refreshBookings();
   }, [refreshBookings]);
 
+  async function handleSignOut() {
+    try {
+      await signOut();
+    } catch {
+      setLoadError("Could not sign out. Please try again.");
+    }
+  }
+
   const client: BookingClient = {
-    async createBooking(input, identity) {
+    async createBooking(input) {
       try {
-        return await api.createBooking(input, identity);
+        return await api.createBooking(input);
       } finally {
         // A conflict means someone else's booking is missing from the list.
         refreshBookings();
       }
     },
-    async cancelBooking(id, identity) {
+    async cancelBooking(id) {
       try {
-        return await api.cancelBooking(id, identity);
+        return await api.cancelBooking(id);
       } finally {
         // A failed cancel (already started, already gone) still needs the
         // list refreshed to show the booking's current, real state.
         refreshBookings();
       }
     },
-    async changeBookingTime(id, times, identity) {
+    async changeBookingTime(id, times) {
       try {
-        return await api.changeBookingTime(id, times, identity);
+        return await api.changeBookingTime(id, times);
       } finally {
         // A failed change (overlap, already started, already gone) still
         // needs the list refreshed to show the booking's current, real state.
@@ -124,15 +128,20 @@ export default function BookPage() {
             {loadError}
           </p>
         )}
-        {member === null && <IdentityPrompt onIdentify={saveMember} />}
+        {member === null && (
+          <SignInPrompt
+            onSignIn={signInWithGoogle}
+            failure={signInFailureMessage(search)}
+          />
+        )}
         {member && (
           <>
             <button
               type="button"
-              onClick={clearMember}
+              onClick={handleSignOut}
               className="mb-6 text-sm font-semibold text-cyan-600 hover:underline"
             >
-              Not you?
+              Sign out
             </button>
             <BookingForm
               rooms={ROOMS}

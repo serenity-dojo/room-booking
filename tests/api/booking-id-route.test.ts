@@ -3,18 +3,20 @@ import { POST } from "@/app/api/bookings/route";
 import { DELETE, PATCH } from "@/app/api/bookings/[id]/route";
 import { BookingSchema } from "@/domain/booking";
 import { resetBookingRepository } from "@/db/booking-repository";
+import { signInHeader } from "../support/sign-in";
+
+const ALICE = { email: "alice@example.com", name: "Alice Chen" };
 
 beforeEach(async () => {
   await resetBookingRepository();
 });
 
-function postRaw(body: string): Request {
+async function postRaw(body: string): Promise<Request> {
   return new Request("http://localhost/api/bookings", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Member-Email": "alice%40example.com",
-      "X-Member-Name": "Alice%20Chen",
+      Cookie: await signInHeader(ALICE),
     },
     body,
   });
@@ -29,35 +31,33 @@ function validBooking(extra: Record<string, unknown> = {}): string {
   });
 }
 
-function patchRaw(id: string, body: string): Request {
+async function patchRaw(id: string, body: string): Promise<Request> {
   return new Request(`http://localhost/api/bookings/${id}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
-      "X-Member-Email": "alice%40example.com",
-      "X-Member-Name": "Alice%20Chen",
+      Cookie: await signInHeader(ALICE),
     },
     body,
   });
 }
 
 async function patch(id: string, body: string) {
-  return PATCH(patchRaw(id, body), { params: Promise.resolve({ id }) });
+  return PATCH(await patchRaw(id, body), { params: Promise.resolve({ id }) });
 }
 
 async function cancel(id: string) {
   const request = new Request(`http://localhost/api/bookings/${id}`, {
     method: "DELETE",
     headers: {
-      "X-Member-Email": "alice%40example.com",
-      "X-Member-Name": "Alice%20Chen",
+      Cookie: await signInHeader(ALICE),
     },
   });
   return DELETE(request, { params: Promise.resolve({ id }) });
 }
 
 async function createBooking(): Promise<string> {
-  const response = await POST(postRaw(validBooking()));
+  const response = await POST(await postRaw(validBooking()));
   return BookingSchema.parse(await response.json()).id;
 }
 
@@ -79,7 +79,7 @@ describe("PATCH /api/bookings/[id] request body", () => {
 describe("PATCH /api/bookings/[id] happy path", () => {
   it("updates the booking's time and returns it, keeping its id, room and creator", async () => {
     const created = await (
-      await POST(postRaw(validBooking()))
+      await POST(await postRaw(validBooking()))
     ).json();
 
     const newStartTime = new Date(Date.now() + 48 * 3_600_000).toISOString();
@@ -106,7 +106,7 @@ describe("PATCH /api/bookings/[id] sent at the same time", () => {
     const at = (hours: number) =>
       new Date(Date.now() + hours * 3_600_000).toISOString();
     const create = async (startTime: string, endTime: string) => {
-      const response = await POST(postRaw(validBooking({ startTime, endTime })));
+      const response = await POST(await postRaw(validBooking({ startTime, endTime })));
       return BookingSchema.parse(await response.json());
     };
     const first = await create(at(24), at(25));

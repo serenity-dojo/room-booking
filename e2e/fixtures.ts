@@ -2,6 +2,7 @@ import { test as base } from "@playwright/test";
 import type { MemberIdentity } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient, type ApiClient } from "@/lib/api-client";
+import { signInHeader } from "../tests/support/sign-in";
 import { BookingPage } from "./pages/booking-page";
 import { uniqueName } from "./support";
 
@@ -12,12 +13,13 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  bookingPage: async ({ page }, provide) => {
-    await provide(new BookingPage(page));
+  bookingPage: async ({ page, baseURL }, provide) => {
+    if (!baseURL) throw new Error("The journeys need a baseURL");
+    await provide(new BookingPage(page, baseURL));
   },
 
-  // The smoke test runs against the real database, so the clean-up has to
-  // happen even when the test fails or times out, as a fixture's does.
+  // The local database outlives a run, so the clean-up has to happen even when
+  // the test fails or times out, as a fixture's does.
   member: async ({ baseURL, extraHTTPHeaders }, provide) => {
     const member = {
       name: uniqueName("Playwright"),
@@ -26,8 +28,10 @@ export const test = base.extend<Fixtures>({
 
     await provide(member);
 
+    const cookie = await signInHeader(member);
     const api = createApiClient((input, init) => {
       const headers = new Headers(init?.headers);
+      headers.set("Cookie", cookie);
       for (const [name, value] of Object.entries(extraHTTPHeaders ?? {})) {
         headers.set(name, value);
       }
@@ -44,10 +48,10 @@ export { expect } from "@playwright/test";
 // ids, also finds one whose response was lost.
 async function cancelBookingsBy(member: MemberIdentity, api: ApiClient) {
   for (const room of ROOMS) {
-    const bookings = await api.listBookingsForRoom(room.id, member);
+    const bookings = await api.listBookingsForRoom(room.id);
     for (const booking of bookings) {
       if (booking.createdBy === member.name) {
-        await api.cancelBooking(booking.id, member);
+        await api.cancelBooking(booking.id);
       }
     }
   }

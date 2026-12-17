@@ -14,14 +14,14 @@ The cancelled booking is removed: it no longer appears in the room's schedule, a
 
 ### Rule: Must only let the member who created a booking cancel it
 
-The creator is matched by email (trimmed, case-insensitive), the same way a member is identified when booking. The display name plays no part. A cancel request must carry the member's identity, just like a booking request.
+The creator is matched by email (trimmed, case-insensitive), the same way a member is identified when booking. The display name plays no part. The member must be signed in (see `sign-in.md`).
 
 | Who cancels                                  | Outcome                      |
 | -------------------------------------------- | ---------------------------- |
 | `alice@example.com` (the creator)            | Cancelled                    |
 | `  Alice@Example.COM ` (same member)         | Cancelled                    |
 | `bob@example.com`, display name "Alice Chen" | Refused (403), booking kept  |
-| No identity                                  | Rejected (400), booking kept |
+| Not signed in                                | Refused (401), booking kept  |
 
 _(Booking for reference: the Boardroom, 2pm–3pm tomorrow, created by alice@example.com, "Alice Chen".)_
 
@@ -45,14 +45,14 @@ Strict server-clock check: a booking can be cancelled only while its start time 
 | Wednesday 9am–10am          | Cancelled (earlier time of day, but a later day)   |
 | Monday 3pm–4pm              | Refused (later time of day, but an earlier day)    |
 | Tuesday 11pm–Wednesday 1am  | Cancelled (overnight, not started yet)             |
-| Monday 11pm–Wednesday 1am   | Refused (started on an earlier day, still running) |
+| Monday 11pm–Tuesday 3pm     | Refused (started on an earlier day, still running) |
 
-- **Example:** The one where Alice books the Boardroom from Friday 4pm to Monday 9am, and cancels it on Friday at noon.
-- **Counter-example:** The one where Alice's Boardroom booking runs from Friday 4pm to Monday 9am, and on Saturday she tries to cancel it — it is refused because it has already started, even though most of it is still to come.
+- **Example:** The one where Alice books the Boardroom from Friday 8pm to Saturday 6am, and cancels it on Friday at noon.
+- **Counter-example:** The one where Alice's Boardroom booking runs from Friday 8pm to Saturday 6am, and at 12:30am on Saturday she tries to cancel it — it is refused because it has already started, even though most of it is still to come.
 
 ### Rule: Must show members which bookings in the schedule are theirs
 
-When the schedule is requested with the member's identity, each booking says whether that member created it. The schedule shows the creator's display name as usual, and the member's own bookings are additionally marked "(yours)". Other members' emails are still never exposed (see "Others must see a booking's creator by display name, not by email" in `book-a-room.md`).
+Each booking in the schedule says whether the signed-in member created it. The schedule shows the creator's display name as usual, and the member's own bookings are additionally marked "(yours)". Other members' emails are still never exposed (see "Others must see a booking's creator by display name, not by email" in `book-a-room.md`).
 
 | Viewer                          | Booking created by                | Schedule shows                 |
 | ------------------------------- | --------------------------------- | ------------------------------ |
@@ -60,11 +60,6 @@ When the schedule is requested with the member's identity, each booking says whe
 | `  Alice@Example.COM `          | `alice@example.com`, "Alice Chen" | "Booked by Alice Chen (yours)" |
 | `alice@example.com`             | `bob@example.com`, "Bob Smith"    | "Booked by Bob Smith"          |
 | `bob@example.com`, "Alice Chen" | `alice@example.com`, "Alice Chen" | "Booked by Alice Chen"         |
-| No identity                     | `alice@example.com`, "Alice Chen" | "Booked by Alice Chen"         |
 
 - **Example:** The one where Alice views the Boardroom schedule and sees "Booked by Alice Chen (yours)" for her 2pm–3pm booking and "Booked by Bob Smith" for Bob's 4pm–5pm booking.
 - **Counter-example:** The one where Bob also has the display name "Alice Chen" — Alice's bookings show "Booked by Alice Chen" to him, without "(yours)". A matching name does not make a booking yours.
-
-### Notes
-
-There is no login: "only the creator can cancel" relies on the identity the browser sends, which the server trusts. Anyone who claims Alice's email can cancel her bookings. This is accepted for now (as noted in `book-a-room.md`) and needs real authentication before it is secure.

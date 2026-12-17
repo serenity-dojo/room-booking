@@ -3,7 +3,52 @@ import { readSettings } from "@/lib/settings";
 
 const DATABASE_URL = "postgresql://app:secret@db.example.com/bookings?sslmode=require";
 
+/** Everything production needs. */
+const PRODUCTION = {
+  NODE_ENV: "production",
+  DATABASE_URL,
+  BETTER_AUTH_URL: "https://rooms.example.com",
+  BETTER_AUTH_SECRET: "0123456789abcdef0123456789abcdef",
+  GOOGLE_CLIENT_ID: "client-id",
+  GOOGLE_CLIENT_SECRET: "client-secret",
+} as const;
+
 describe("readSettings", () => {
+  it.each([
+    "BETTER_AUTH_URL",
+    "BETTER_AUTH_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+  ])("requires %s in production, and only there", (name) => {
+    for (const missing of [undefined, ""]) {
+      expect(() => readSettings({ ...PRODUCTION, [name]: missing })).toThrow(
+        new RegExp(`${name}.*required in production`)
+      );
+    }
+    expect(() => readSettings({ NODE_ENV: "development" })).not.toThrow();
+  });
+
+  it("rejects a sign-in secret under 32 characters, without repeating it", () => {
+    const short = "0123456789abcdef0123456789abcde";
+    let message = "";
+    try {
+      readSettings({ ...PRODUCTION, BETTER_AUTH_SECRET: short });
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toMatch(/BETTER_AUTH_SECRET.*at least 32 characters/);
+    expect(message).not.toContain(short);
+  });
+
+  it.each(["rooms.example.com", "ftp://rooms.example.com"])(
+    "rejects a BETTER_AUTH_URL that is not a web address (%j)",
+    (url) => {
+      expect(() =>
+        readSettings({ ...PRODUCTION, BETTER_AUTH_URL: url })
+      ).toThrow(/BETTER_AUTH_URL.*http/);
+    }
+  );
+
   it.each([undefined, ""])(
     "requires DATABASE_URL in production (%j)",
     (missing) => {
@@ -24,9 +69,7 @@ describe("readSettings", () => {
   );
 
   it("returns the settings, ignoring other variables", () => {
-    expect(
-      readSettings({ NODE_ENV: "production", DATABASE_URL, HOME: "/root" })
-    ).toEqual({ NODE_ENV: "production", DATABASE_URL });
+    expect(readSettings({ ...PRODUCTION, HOME: "/root" })).toEqual(PRODUCTION);
   });
 
   it("accepts the postgres:// form too", () => {

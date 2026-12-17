@@ -17,7 +17,7 @@ const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 
 export default defineConfig({
   testDir: "./e2e",
-  // A deployed site has a real database, so only the smoke test may run there.
+  // A deployed site has a real database, so only the smoke tests may run there.
   grep: deployedUrl ? /@smoke/ : undefined,
   // A deployed site may have to wake its functions and its database first.
   timeout: deployedUrl ? 90_000 : 30_000,
@@ -43,8 +43,13 @@ export default defineConfig({
     : {
         command: `npm run dev -- --port ${PORT}`,
         url: LOCAL_URL,
-        // The journeys create bookings: keep them in the in-memory database.
-        env: { DATABASE_URL: "" },
+        env: {
+          // The journeys create bookings: keep them in the in-memory database.
+          DATABASE_URL: "",
+          // The journeys sign in with cookies made with the development secret.
+          BETTER_AUTH_SECRET: "",
+          BETTER_AUTH_URL: LOCAL_URL,
+        },
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
       },

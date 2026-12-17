@@ -165,17 +165,6 @@ describe("BookingForm submitting", () => {
     ]);
   });
 
-  it("sends the remembered member as the identity, not in the booking details", async () => {
-    const { client, identities } = recordingClient();
-    renderForm(client);
-
-    await fillBookingForm();
-    await submitBookingForm();
-    await screen.findByRole("status");
-
-    expect(identities).toEqual([ALICE]);
-  });
-
   it("says who the booking is for", () => {
     renderForm(recordingClient().client);
 
@@ -534,14 +523,13 @@ describe("BookingForm cancelling a booking", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("calls cancelBooking with the booking's id and the member's identity", async () => {
-    const { client, cancelCalls, cancelIdentities } = recordingClient();
+  it("calls cancelBooking with the booking's id", async () => {
+    const { client, cancelCalls } = recordingClient();
     renderForm(client, { bookings: [ownBooking] });
 
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
     expect(cancelCalls).toEqual(["1"]);
-    expect(cancelIdentities).toEqual([ALICE]);
   });
 
   it("shows a confirmation and no alert once the booking is cancelled", async () => {
@@ -580,6 +568,32 @@ describe("BookingForm cancelling a booking", () => {
       /no longer exists/i
     );
   });
+
+  it.each(["booking", "cancelling", "changing a time"])(
+    "tells the member to sign in again when %s is refused with a 401",
+    async (action) => {
+      const { client } = recordingClient(
+        failsWith(401),
+        cancelFailsWith(401),
+        changeTimeFailsWith(401)
+      );
+      renderForm(client, { bookings: [ownBooking] });
+
+      if (action === "booking") {
+        await fillBookingForm();
+        await submitBookingForm();
+      } else if (action === "cancelling") {
+        await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+      } else {
+        await userEvent.click(screen.getByRole("button", { name: /edit/i }));
+        await userEvent.click(screen.getByRole("button", { name: /save/i }));
+      }
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /sign in again/i
+      );
+    }
+  );
 
   it("shows a generic alert for an unexpected cancel error status", async () => {
     const { client } = recordingClient(undefined, cancelFailsWith(500));
@@ -697,8 +711,8 @@ describe("BookingForm changing a booking's time", () => {
     expect(screen.getByLabelText("New end")).toHaveValue("2026-08-10T15:30");
   });
 
-  it("calls changeBookingTime with the booking's id, the new UTC times and the member's identity", async () => {
-    const { client, changeTimeCalls, changeTimeIdentities } = recordingClient();
+  it("calls changeBookingTime with the booking's id and the new UTC times", async () => {
+    const { client, changeTimeCalls } = recordingClient();
     renderForm(client, { bookings: [ownBooking] });
 
     await startEditing();
@@ -708,7 +722,6 @@ describe("BookingForm changing a booking's time", () => {
     expect(changeTimeCalls).toEqual([
       { id: "1", times: { startTime: NEW_START_UTC, endTime: NEW_END_UTC } },
     ]);
-    expect(changeTimeIdentities).toEqual([ALICE]);
   });
 
   it("shows a confirmation, exits edit mode, and shows no alert once the time is changed", async () => {

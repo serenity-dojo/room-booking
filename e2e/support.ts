@@ -36,8 +36,8 @@ function clockTime(datetimeLocal: string): string {
 
 /**
  * A one-hour slot far enough in the future, and randomized enough, to stay
- * clear of other bookings: the journeys share a database with each other, with
- * earlier runs and, for the smoke test, with real members.
+ * clear of other bookings: the journeys share a database with each other and
+ * with earlier runs.
  */
 export function randomFutureSlot(): Slot {
   const startDate = new Date();

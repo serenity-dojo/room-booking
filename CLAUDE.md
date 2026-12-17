@@ -11,6 +11,8 @@ db/ — the Postgres repository (implements the domain repository interface), th
 (`database.ts`) and plain SQL migrations (`migrations/`, applied in name order; see Deployment).
 app/api/ — thin route handlers: validate, call the domain, respond.
 app/book/ — the booking page (`page.tsx`, a client component that wires things up) and `BookingForm`.
+app/privacy/ — the privacy policy that Google's sign-in screen links to. Update it whenever the app
+stores, shows or shares anything new about a member.
 lib/ — the typed API client (`api-client.ts`), time helpers (`time.ts`) and settings (`settings.ts`).
 instrumentation.ts (and `instrumentation-node.ts`) — checks the settings as the server starts, and exits if they are wrong.
 tests/ — Vitest. `e2e/` — Playwright.
@@ -65,21 +67,28 @@ a migration. Races within one process (`Promise.all` of route calls) do interlea
 `lib/settings.ts` is the only reader of the app's environment variables: add a setting to its Zod
 schema and call `readSettings()`, never `process.env.X`. An error names the setting, never its value
 (`DATABASE_URL` holds a password). A blank setting counts as missing. `DATABASE_URL` is required in
-production (`next start` counts as production) and optional elsewhere.
+production (`next start` counts as production) and optional elsewhere. So are `BETTER_AUTH_URL` (the
+public address; Google must list `<address>/api/auth/callback/google`), `BETTER_AUTH_SECRET` (32+
+characters), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without the secret, development and tests use
+a fixed one. Without the Google settings, the sign-in button shows an error.
 
 ### Member identity
 
 A member's email is their id; `createdBy` is the display name, a label only.
 `MemberIdentitySchema` (domain) is the one definition: email trimmed, lower-cased and
-validated; name trimmed and non-empty. The identity travels in the `X-Member-Email` and
-`X-Member-Name` request headers (names in `lib/identity-headers.ts`), percent-encoded by
-`lib/api-client.ts` and decoded in the route. One header without the other, bad encoding
-or an invalid value is a 400, and so is a request with no identity at all. `BookingRequestSchema`
-is what a body may contain: the creator (name and email) never comes from it; a creator in the
-body is dropped. The client's `createBooking(input, identity)` requires the identity.
+validated; name trimmed and non-empty. It comes only from the sign-in (`doc/specs/sign-in.md`):
+Better Auth with Google (`lib/auth.ts`), with no database: the session is in encrypted cookies.
+Call `createAuth()` for each request and never share the instance: it keeps sessions in memory, which
+would bring expired sign-ins back. `validateUserInfo` refuses accounts with no verified email or no name;
+the page turns the refusal's code into a message (`lib/sign-in-refusals.ts`) and never shows text from its
+address. Signing out clears that browser's cookies; a copied cookie works until it expires.
+Every booking route starts with `readSignedInMember(request)` (`lib/signed-in-member.ts`) and answers
+401 when it is null, before it looks at anything else in the request. The page uses
+`useSignedInMember()` (`lib/auth-client.ts`) and asks for no bookings until it knows the member.
+`BookingRequestSchema` is what a body may contain: a creator in the body is dropped. The typed client
+never says who the member is; the browser sends the cookies.
 Other members see a creator by display name only: GET returns `PublicBooking`
 (`toPublicBooking`, no `createdByEmail`); only the POST response, to the creator, carries the email.
-This is a stub: the server trusts the headers (no real auth).
 
 ### Rooms
 
@@ -123,7 +132,11 @@ bookings in chronological order, each with its own date; it is not a "today" vie
   `tests/support/in-process-client.ts`. Reset state with `await resetBookingRepository()` in `beforeEach`.
 - Acceptance files nest `describe(feature)` → `describe(rule text)` → `it("the one where …")`. Edge
   cases go in the unit, api or db tests, not acceptance. Shared date helper: `tests/support/dates.ts`.
-  `anonymousClient` (in-process-client) sends no identity headers, for the "no identity" example.
+  The in-process client signs in as the member each call names. `signedOutClient` sends no sign-in.
+- `tests/support/sign-in.ts` makes real sign-in cookies with the development secret, for Vitest and e2e.
+  Never add Better Auth's `testUtils` plugin to `lib/auth.ts`. These cookies skip the checks on a Google
+  account; to test those, `signInThroughGoogle()` (`tests/support/google.ts`) uses the app's real sign-in
+  routes and fakes only Google's reply.
 - `tests/domain/` — domain unit tests with an in-memory repository and fake timers
   (`vi.setSystemTime`). Any rule that depends on "now" must use a controlled clock.
 - `tests/api/`, `tests/db/`, `tests/api-client.test.ts` — route, repository and client edge cases.
@@ -157,11 +170,8 @@ The "book a room" and "cancel a booking" features are implemented end to end: do
 dev hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), and the booking UI at
 `/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
-Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones,
-authentication. Member identity is built rule by rule (see `doc/specs/book-a-room.md` and
-`doc/specs/cancel-a-booking.md`): the email, creator-from-identity, display-name-only, remembering
-the member between visits (`lib/member-store.ts`, a stub via `localStorage`, not a login), and
-showing a member which bookings in a schedule are theirs are all done.
+Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones.
+Signing in with Google is done (`doc/specs/sign-in.md`).
 With `DATABASE_URL` set, the app connects to that Postgres server; without it (never in production),
 it uses an in-memory PGlite database that is lost when the process stops. `src/` is empty.
 
@@ -175,10 +185,13 @@ Neon's URL goes through a transaction pooler: only use locks that belong to a tr
 (`pg_advisory_xact_lock`), never to a session.
 
 After each successful Vercel deployment (production or preview), `.github/workflows/smoke.yml` runs the
-`@smoke` journey against the URL just deployed. If Deployment Protection covers that URL, the repository
+`@smoke` tests against the URL just deployed. If Deployment Protection covers that URL, the repository
 needs the secret `VERCEL_AUTOMATION_BYPASS_SECRET`.
-A `@smoke` journey runs against the real database, so it must cancel what it books and use the `member`
-fixture, which cleans up if it fails. With `PLAYWRIGHT_BASE_URL` set, `playwright.config.ts` runs nothing else.
+Tests cannot sign in to a deployed site (it has its own secret), so `@smoke` tests check only what a
+visitor who is not signed in can see and do. They run against the real database, so their requests must
+not be able to change anything even if the app wrongly let them through. A refusal must be checked by its
+body, not only its 401, which Deployment Protection sends too. They do not show that the database or a
+real Google sign-in works. With `PLAYWRIGHT_BASE_URL` set, `playwright.config.ts` runs nothing else.
 
 ## Development Process
 
@@ -250,7 +263,7 @@ one is green.
 - `npm run test:e2e` — Playwright journeys. They start their own dev server on port 3100 with
   `DATABASE_URL` blank (or reuse one already on 3100), never the one on 3000. Next.js allows one
   `next dev` per project, so stop `npm run dev` before running them.
-- `npm run test:smoke` — only the `@smoke` journey, locally, or against a deployed site:
+- `npm run test:smoke` — only the `@smoke` tests, locally, or against a deployed site:
   `PLAYWRIGHT_BASE_URL=https://… npm run test:smoke`
 - Run a single test file: `npx vitest run <path-to-test-file>`
 - Run a single test by name: `npx vitest run -t "<test name>"`
@@ -268,7 +281,7 @@ Features are discovered as specs _before_ code is written, using Example Mapping
 - Finalized specs are saved to `doc/specs/<feature>.md` and only after explicit user approval.
 - `doc/specs/book-a-room.md` and `doc/specs/cancel-a-booking.md` are the current specs.
   `book-a-room.md` covers: reserving a room for a slot, no overlapping bookings per room
-  (per-room only), minimum 1 minute, reversed times are swapped, start must be in the future,
+  (per-room only), minimum 1 minute, maximum 24 hours, reversed times are swapped, start must be in the future,
   recording room and creator, and only existing rooms can be booked.
   `cancel-a-booking.md` covers: freeing the slot on cancellation, only the creator may cancel,
   cancelling a booking that does not exist, only cancelling a booking that has not started yet,
@@ -278,4 +291,4 @@ When implementing booking logic, treat `doc/specs/*.md` as the source of truth f
 
 ## Notes on tooling versions
 
-`next@16.2.10` and `react@19.2.4` are installed, and `node_modules/next/dist/docs/` exists. Read the relevant guide there before using a Next.js API, as AGENTS.md says.
+`next@16.5.3` and `react@19.2.4` are installed, and `node_modules/next/dist/docs/` exists. Read the relevant guide there before using a Next.js API, as AGENTS.md says.
