@@ -43,8 +43,13 @@ export default defineConfig({
     : {
         command: `npm run dev -- --port ${PORT}`,
         url: LOCAL_URL,
-        // The journeys create bookings: keep them in the in-memory database.
-        env: { DATABASE_URL: "" },
+        env: {
+          // The journeys create bookings: keep them in the in-memory database.
+          DATABASE_URL: "",
+          // The journeys sign in with cookies made with the development secret.
+          BETTER_AUTH_SECRET: "",
+          BETTER_AUTH_URL: LOCAL_URL,
+        },
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
       },

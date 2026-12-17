@@ -27,6 +27,8 @@ interface BookingFormProps {
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
+const SIGNED_OUT_ERROR = "You are no longer signed in. Please sign in again.";
+
 function serverReason(body: unknown): string | undefined {
   if (typeof body === "object" && body !== null && "error" in body) {
     return typeof body.error === "string" ? body.error : undefined;
@@ -36,6 +38,7 @@ function serverReason(body: unknown): string | undefined {
 
 function messageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 401) return SIGNED_OUT_ERROR;
   if (error.status === 409) return "That room is already booked for this time.";
   if (error.status === 400) return serverReason(error.body) ?? GENERIC_ERROR;
   return GENERIC_ERROR;
@@ -43,6 +46,7 @@ function messageFor(error: unknown): string {
 
 function cancelMessageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 401) return SIGNED_OUT_ERROR;
   if (error.status === 404) return "This booking no longer exists.";
   if (error.status === 403) return "You can only cancel bookings you created.";
   if (error.status === 400) return serverReason(error.body) ?? GENERIC_ERROR;
@@ -51,6 +55,7 @@ function cancelMessageFor(error: unknown): string {
 
 function changeTimeMessageFor(error: unknown): string {
   if (!(error instanceof ApiError)) return GENERIC_ERROR;
+  if (error.status === 401) return SIGNED_OUT_ERROR;
   if (error.status === 404) return "This booking no longer exists.";
   if (error.status === 403)
     return "You can only change the time of bookings you created.";

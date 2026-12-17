@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  anonymousClient,
   cancelBooking,
   changeBookingTime,
   createBooking,
@@ -298,26 +297,6 @@ describe("Change the Time of a Booking", () => {
       );
     });
 
-    it("the one where a change request with no identity at all is rejected (400) and the booking's time is unchanged", async () => {
-      const created = await aliceBooksTheBoardroom();
-
-      await expect(
-        anonymousClient.changeBookingTime(
-          created.id,
-          { startTime: tomorrowAt(16), endTime: tomorrowAt(17) },
-          ALICE
-        )
-      ).rejects.toMatchObject({ status: 400 });
-
-      const bookingsForRoom = await listBookingsForRoom("boardroom");
-      expect(bookingsForRoom).toContainEqual(
-        expect.objectContaining({
-          id: created.id,
-          startTime: tomorrowAt(14),
-          endTime: tomorrowAt(15),
-        })
-      );
-    });
   });
 
   describe("Must refuse to change the time of a booking that does not exist", () => {

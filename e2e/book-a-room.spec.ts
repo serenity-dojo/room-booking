@@ -8,9 +8,9 @@ test("books a room and sees it appear in the room's schedule", async ({
 }) => {
   const slot = randomFutureSlot();
 
+  await bookingPage.signInAs(member);
   await page.goto("/");
   await expect(page).toHaveURL(/\/book$/);
-  await bookingPage.identifyAs(member);
 
   const requestBody = bookingPage.nextRequestBody("POST");
   await bookingPage.book("Room B", slot);

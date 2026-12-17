@@ -3,6 +3,14 @@ import { z } from "zod";
 // A setting that is present but blank counts as missing.
 const blankAsMissing = (value: unknown) => (value === "" ? undefined : value);
 
+const REQUIRED_IN_PRODUCTION = [
+  "DATABASE_URL",
+  "BETTER_AUTH_URL",
+  "BETTER_AUTH_SECRET",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+] as const;
+
 const SettingsSchema = z
   .object({
     NODE_ENV: z.preprocess(
@@ -18,11 +26,33 @@ const SettingsSchema = z
         })
         .optional()
     ),
+    // The public address of the app: Google sends members back to it.
+    BETTER_AUTH_URL: z.preprocess(
+      blankAsMissing,
+      z
+        .url({ protocol: /^https?$/, error: "must be an http:// or https:// URL" })
+        .optional()
+    ),
+    // Encrypts and signs the sign-in cookies: whoever knows it can sign in as anyone.
+    BETTER_AUTH_SECRET: z.preprocess(
+      blankAsMissing,
+      z.string().min(32, "must be at least 32 characters long").optional()
+    ),
+    GOOGLE_CLIENT_ID: z.preprocess(blankAsMissing, z.string().optional()),
+    GOOGLE_CLIENT_SECRET: z.preprocess(blankAsMissing, z.string().optional()),
   })
-  .refine(
-    (settings) => settings.NODE_ENV !== "production" || settings.DATABASE_URL,
-    { path: ["DATABASE_URL"], error: "is required in production" }
-  );
+  .superRefine((settings, context) => {
+    if (settings.NODE_ENV !== "production") return;
+    for (const name of REQUIRED_IN_PRODUCTION) {
+      if (!settings[name]) {
+        context.addIssue({
+          code: "custom",
+          path: [name],
+          message: "is required in production",
+        });
+      }
+    }
+  });
 
 export type Settings = z.infer<typeof SettingsSchema>;
 

@@ -10,21 +10,19 @@ import {
   changeBookingTime,
 } from "@/domain/booking";
 import { getBookingRepository } from "@/db/booking-repository";
-import { readMemberIdentity } from "@/lib/identity-headers";
+import { notSignedInResponse, readSignedInMember } from "@/lib/signed-in-member";
 
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const member = await readSignedInMember(request);
+  if (!member) return notSignedInResponse();
+
   const { id } = await params;
 
-  const identityResult = readMemberIdentity(request);
-  if (!identityResult.ok) {
-    return NextResponse.json(identityResult.body, { status: 400 });
-  }
-
   try {
-    await cancelBooking(await getBookingRepository(), id, identityResult.identity.email);
+    await cancelBooking(await getBookingRepository(), id, member.email);
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     if (error instanceof BookingNotFoundError) {
@@ -44,12 +42,10 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const member = await readSignedInMember(request);
+  if (!member) return notSignedInResponse();
 
-  const identityResult = readMemberIdentity(request);
-  if (!identityResult.ok) {
-    return NextResponse.json(identityResult.body, { status: 400 });
-  }
+  const { id } = await params;
 
   const body: unknown = await request.json().catch(() => undefined);
   if (body === undefined) {
@@ -72,7 +68,7 @@ export async function PATCH(
       await getBookingRepository(),
       id,
       parsed.data,
-      identityResult.identity.email
+      member.email
     );
     return NextResponse.json(updated, { status: 200 });
   } catch (error) {

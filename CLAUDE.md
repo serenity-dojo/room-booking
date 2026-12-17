@@ -65,21 +65,24 @@ a migration. Races within one process (`Promise.all` of route calls) do interlea
 `lib/settings.ts` is the only reader of the app's environment variables: add a setting to its Zod
 schema and call `readSettings()`, never `process.env.X`. An error names the setting, never its value
 (`DATABASE_URL` holds a password). A blank setting counts as missing. `DATABASE_URL` is required in
-production (`next start` counts as production) and optional elsewhere.
+production (`next start` counts as production) and optional elsewhere. So are `BETTER_AUTH_URL` (the
+public address; Google must list `<address>/api/auth/callback/google`), `BETTER_AUTH_SECRET` (32+
+characters), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without the secret, development and tests use
+a fixed one. Without the Google settings, the sign-in button shows an error.
 
 ### Member identity
 
 A member's email is their id; `createdBy` is the display name, a label only.
 `MemberIdentitySchema` (domain) is the one definition: email trimmed, lower-cased and
-validated; name trimmed and non-empty. The identity travels in the `X-Member-Email` and
-`X-Member-Name` request headers (names in `lib/identity-headers.ts`), percent-encoded by
-`lib/api-client.ts` and decoded in the route. One header without the other, bad encoding
-or an invalid value is a 400, and so is a request with no identity at all. `BookingRequestSchema`
-is what a body may contain: the creator (name and email) never comes from it; a creator in the
-body is dropped. The client's `createBooking(input, identity)` requires the identity.
+validated; name trimmed and non-empty. It comes only from the sign-in (`doc/specs/sign-in.md`):
+Better Auth with Google (`lib/auth.ts`), with no database: the session is in encrypted cookies.
+Every booking route starts with `readSignedInMember(request)` (`lib/signed-in-member.ts`) and answers
+401 when it is null, before it looks at anything else in the request. The page uses
+`useSignedInMember()` (`lib/auth-client.ts`) and asks for no bookings until it knows the member.
+`BookingRequestSchema` is what a body may contain: a creator in the body is dropped. The client still
+sends the old `X-Member-*` headers, which the server ignores; they go with the next sign-in rule.
 Other members see a creator by display name only: GET returns `PublicBooking`
 (`toPublicBooking`, no `createdByEmail`); only the POST response, to the creator, carries the email.
-This is a stub: the server trusts the headers (no real auth).
 
 ### Rooms
 
@@ -123,7 +126,9 @@ bookings in chronological order, each with its own date; it is not a "today" vie
   `tests/support/in-process-client.ts`. Reset state with `await resetBookingRepository()` in `beforeEach`.
 - Acceptance files nest `describe(feature)` → `describe(rule text)` → `it("the one where …")`. Edge
   cases go in the unit, api or db tests, not acceptance. Shared date helper: `tests/support/dates.ts`.
-  `anonymousClient` (in-process-client) sends no identity headers, for the "no identity" example.
+  The in-process client signs in as the member each call names. `signedOutClient` sends no sign-in.
+- `tests/support/sign-in.ts` makes real sign-in cookies with the development secret, for Vitest and e2e.
+  Never add Better Auth's `testUtils` plugin to `lib/auth.ts`.
 - `tests/domain/` — domain unit tests with an in-memory repository and fake timers
   (`vi.setSystemTime`). Any rule that depends on "now" must use a controlled clock.
 - `tests/api/`, `tests/db/`, `tests/api-client.test.ts` — route, repository and client edge cases.
@@ -157,11 +162,11 @@ The "book a room" and "cancel a booking" features are implemented end to end: do
 dev hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), and the booking UI at
 `/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
-Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones,
-authentication. Member identity is built rule by rule (see `doc/specs/book-a-room.md` and
-`doc/specs/cancel-a-booking.md`): the email, creator-from-identity, display-name-only, remembering
-the member between visits (`lib/member-store.ts`, a stub via `localStorage`, not a login), and
-showing a member which bookings in a schedule are theirs are all done.
+Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones.
+Sign-in is being built rule by rule (`doc/specs/sign-in.md`). Done: refusing every booking request
+without a sign-in. Not done yet: refusing unverified emails and accounts without a name, and the
+30 days from the last visit (a sign-in currently ends 30 days after signing in). The `@smoke` journey
+cannot sign in to a deployed site yet.
 With `DATABASE_URL` set, the app connects to that Postgres server; without it (never in production),
 it uses an in-memory PGlite database that is lost when the process stops. `src/` is empty.
 

@@ -1,21 +1,13 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BookingForm, { type BookingClient } from "./BookingForm";
-import IdentityPrompt from "./IdentityPrompt";
+import SignInPrompt from "./SignInPrompt";
 import {
-  clearMember,
-  getStoredMemberSnapshot,
-  parseStoredMember,
-  saveMember,
-  subscribeToMember,
-} from "@/lib/member-store";
+  signInWithGoogle,
+  signOut,
+  useSignedInMember,
+} from "@/lib/auth-client";
 import type { MemberIdentity, PublicBooking } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient } from "@/lib/api-client";
@@ -23,24 +15,16 @@ import { createApiClient } from "@/lib/api-client";
 const api = createApiClient();
 
 async function fetchAllBookings(
-  identity?: MemberIdentity
+  member: MemberIdentity
 ): Promise<PublicBooking[]> {
   const byRoom = await Promise.all(
-    ROOMS.map((room) => api.listBookingsForRoom(room.id, identity))
+    ROOMS.map((room) => api.listBookingsForRoom(room.id, member))
   );
   return byRoom.flat();
 }
 
 export default function BookPage() {
-  // undefined on the server and during hydration, so a returning member never
-  // sees the prompt flash before their stored identity is read.
-  const storedMember = useSyncExternalStore(
-    subscribeToMember,
-    getStoredMemberSnapshot,
-    () => undefined
-  );
-  const member =
-    storedMember === undefined ? undefined : parseStoredMember(storedMember);
+  const member = useSignedInMember();
   const [bookings, setBookings] = useState<PublicBooking[]>([]);
   // Read when the bookings load, not during render, so a render stays pure.
   const [now, setNow] = useState(() => Date.now());
@@ -49,18 +33,13 @@ export default function BookPage() {
   const latestLoad = useRef(0);
 
   // Only the most recently started load may update state, so a slow earlier
-  // response can't overwrite newer data. Depends on the raw stored string,
-  // not the `member` object: parseStoredMember returns a new object every
-  // call, so depending on it would recreate this callback (and re-run the
-  // effect below) on every render, looping forever.
+  // response can't overwrite newer data.
   const refreshBookings = useCallback(() => {
-    const identity =
-      storedMember === undefined
-        ? undefined
-        : (parseStoredMember(storedMember) ?? undefined);
+    // The schedule is only for signed-in members.
+    if (!member) return;
     const thisLoad = ++latestLoad.current;
     const isLatest = () => thisLoad === latestLoad.current;
-    fetchAllBookings(identity)
+    fetchAllBookings(member)
       .then((loaded) => {
         if (!isLatest()) return;
         setBookings(loaded);
@@ -71,11 +50,19 @@ export default function BookPage() {
         if (!isLatest()) return;
         setLoadError("Could not load bookings. Please try again.");
       });
-  }, [storedMember]);
+  }, [member]);
 
   useEffect(() => {
     refreshBookings();
   }, [refreshBookings]);
+
+  async function handleSignOut() {
+    try {
+      await signOut();
+    } catch {
+      setLoadError("Could not sign out. Please try again.");
+    }
+  }
 
   const client: BookingClient = {
     async createBooking(input, identity) {
@@ -124,15 +111,15 @@ export default function BookPage() {
             {loadError}
           </p>
         )}
-        {member === null && <IdentityPrompt onIdentify={saveMember} />}
+        {member === null && <SignInPrompt onSignIn={signInWithGoogle} />}
         {member && (
           <>
             <button
               type="button"
-              onClick={clearMember}
+              onClick={handleSignOut}
               className="mb-6 text-sm font-semibold text-cyan-600 hover:underline"
             >
-              Not you?
+              Sign out
             </button>
             <BookingForm
               rooms={ROOMS}

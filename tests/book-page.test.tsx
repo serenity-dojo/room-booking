@@ -2,12 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import BookPage from "@/app/book/page";
-import { saveMember } from "@/lib/member-store";
+import { useSignedInMember } from "@/lib/auth-client";
 import {
   ALICE,
   fillBookingForm,
   submitBookingForm,
 } from "./support/booking-form-helpers";
+
+vi.mock("@/lib/auth-client", () => ({
+  useSignedInMember: vi.fn(),
+  signInWithGoogle: vi.fn(),
+  signOut: vi.fn(),
+}));
 
 function jsonResponse(body: unknown, status = 200) {
   return {
@@ -23,13 +29,31 @@ describe("BookPage", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-08-01T00:00:00.000Z"));
     vi.stubGlobal("fetch", vi.fn());
-    window.localStorage.clear();
-    saveMember(ALICE);
+    vi.mocked(useSignedInMember).mockReturnValue(ALICE);
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["signed out", null],
+    ["not known yet", undefined],
+  ])("does not ask for bookings while the member is %s", async (_label, member) => {
+    vi.mocked(useSignedInMember).mockReturnValue(member);
+
+    render(<BookPage />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /book room/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryAllByRole("button", { name: "Sign in with Google" })
+    ).toHaveLength(member === null ? 1 : 0);
   });
 
   it("fetches and displays each room's bookings from the API on load", async () => {

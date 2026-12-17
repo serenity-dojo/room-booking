@@ -3,7 +3,9 @@ import {
   DELETE as DELETE_BOOKING,
   PATCH as PATCH_BOOKING,
 } from "@/app/api/bookings/[id]/route";
-import { createApiClient } from "@/lib/api-client";
+import type { MemberIdentity } from "@/domain/booking";
+import { createApiClient, type ApiClient } from "@/lib/api-client";
+import { signInHeader } from "./sign-in";
 
 // Dispatches the shared client's requests straight to the route handlers,
 // so acceptance tests exercise the real client without a running server.
@@ -36,18 +38,41 @@ async function routeFetch(input: string, init?: RequestInit): Promise<Response> 
   }
 }
 
-const client = createApiClient(routeFetch);
+/** A client for a member who has signed in. */
+function clientFor(member: MemberIdentity): ApiClient {
+  return createApiClient(async (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Cookie", await signInHeader(member));
+    return routeFetch(input, { ...init, headers });
+  });
+}
 
-export const { createBooking, listBookingsForRoom, cancelBooking, changeBookingTime } =
-  client;
+/** Views a schedule when a test does not say who does: never the creator. */
+const SOMEONE_ELSE: MemberIdentity = {
+  email: "someone.else@example.com",
+  name: "Someone Else",
+};
+
+// Each call is made as the given member, signed in.
+export const createBooking: ApiClient["createBooking"] = (input, member) =>
+  clientFor(member).createBooking(input, member);
+
+export const listBookingsForRoom: ApiClient["listBookingsForRoom"] = (
+  roomId,
+  member = SOMEONE_ELSE
+) => clientFor(member).listBookingsForRoom(roomId, member);
+
+export const cancelBooking: ApiClient["cancelBooking"] = (id, member) =>
+  clientFor(member).cancelBooking(id, member);
+
+export const changeBookingTime: ApiClient["changeBookingTime"] = (
+  id,
+  times,
+  member
+) => clientFor(member).changeBookingTime(id, times, member);
 
 /**
- * A client whose requests reach the route without any identity headers, like a
- * bare API caller. The typed client always sends an identity.
+ * A client whose requests carry no sign-in. They still claim to be somebody (the
+ * typed client sends identity headers), which must not count as signing in.
  */
-export const anonymousClient = createApiClient((input, init) => {
-  const headers = new Headers(init?.headers);
-  headers.delete("X-Member-Email");
-  headers.delete("X-Member-Name");
-  return routeFetch(input, { ...init, headers });
-});
+export const signedOutClient = createApiClient(routeFetch);

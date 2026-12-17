@@ -44,11 +44,12 @@ This is checked before anything else in the request.
 
 ### Rule: Must keep a member signed in between visits until they sign out
 
-A sign-in lasts 30 days from the member's last visit.
+A sign-in lasts 30 days from the member's last visit. Even a member who visits every day must sign in again 400 days after signing in.
 
 - **Example:** The one where Alice returns the next day and goes straight to the booking form.
 - **Counter-example:** The one where Alice signs out, and her next request is refused (401).
 - **Counter-example:** The one where Alice returns more than 30 days after her last visit, and must sign in again.
+- **Counter-example:** The one where Alice visits every week for over 400 days, and must sign in again.
 
 ### Notes
 

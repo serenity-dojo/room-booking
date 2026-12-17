@@ -2,6 +2,7 @@ import { test as base } from "@playwright/test";
 import type { MemberIdentity } from "@/domain/booking";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient, type ApiClient } from "@/lib/api-client";
+import { signInHeader } from "../tests/support/sign-in";
 import { BookingPage } from "./pages/booking-page";
 import { uniqueName } from "./support";
 
@@ -12,8 +13,9 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  bookingPage: async ({ page }, provide) => {
-    await provide(new BookingPage(page));
+  bookingPage: async ({ page, baseURL }, provide) => {
+    if (!baseURL) throw new Error("The journeys need a baseURL");
+    await provide(new BookingPage(page, baseURL));
   },
 
   // The smoke test runs against the real database, so the clean-up has to
@@ -26,8 +28,10 @@ export const test = base.extend<Fixtures>({
 
     await provide(member);
 
+    const cookie = await signInHeader(member);
     const api = createApiClient((input, init) => {
       const headers = new Headers(init?.headers);
+      headers.set("Cookie", cookie);
       for (const [name, value] of Object.entries(extraHTTPHeaders ?? {})) {
         headers.set(name, value);
       }

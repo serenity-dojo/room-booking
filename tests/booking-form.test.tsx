@@ -581,6 +581,32 @@ describe("BookingForm cancelling a booking", () => {
     );
   });
 
+  it.each(["booking", "cancelling", "changing a time"])(
+    "tells the member to sign in again when %s is refused with a 401",
+    async (action) => {
+      const { client } = recordingClient(
+        failsWith(401),
+        cancelFailsWith(401),
+        changeTimeFailsWith(401)
+      );
+      renderForm(client, { bookings: [ownBooking] });
+
+      if (action === "booking") {
+        await fillBookingForm();
+        await submitBookingForm();
+      } else if (action === "cancelling") {
+        await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+      } else {
+        await userEvent.click(screen.getByRole("button", { name: /edit/i }));
+        await userEvent.click(screen.getByRole("button", { name: /save/i }));
+      }
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /sign in again/i
+      );
+    }
+  );
+
   it("shows a generic alert for an unexpected cancel error status", async () => {
     const { client } = recordingClient(undefined, cancelFailsWith(500));
     renderForm(client, { bookings: [ownBooking] });
