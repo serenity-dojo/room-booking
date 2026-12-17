@@ -6,7 +6,7 @@ A meeting-room booking app built with Next.js, TypeScript, Zod, Vitest and Playw
 
 ## Getting started
 
-You need a recent LTS version of Node.js (20 or later), Git, VS Code and Claude Code. Then:
+You need Node.js 22 (22.13 or later) or 24, Git, VS Code and Claude Code. Then:
 
 ```bash
 git clone https://github.com/serenity-dojo/room-booking.git
@@ -19,6 +19,10 @@ npm run dev
 ```
 
 The app runs at http://localhost:3000.
+
+### Switching sections
+
+Run `npm install` every time you switch to another section's branch. Different sections use different packages, and switching branches doesn't update `node_modules`. If you see an error like `Cannot find package ...`, this is almost always why.
 
 ## Branches
 
