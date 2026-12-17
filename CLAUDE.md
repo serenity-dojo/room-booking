@@ -11,6 +11,8 @@ db/ — the Postgres repository (implements the domain repository interface), th
 (`database.ts`) and plain SQL migrations (`migrations/`, applied in name order; see Deployment).
 app/api/ — thin route handlers: validate, call the domain, respond.
 app/book/ — the booking page (`page.tsx`, a client component that wires things up) and `BookingForm`.
+app/privacy/ — the privacy policy that Google's sign-in screen links to. Update it whenever the app
+stores, shows or shares anything new about a member.
 lib/ — the typed API client (`api-client.ts`), time helpers (`time.ts`) and settings (`settings.ts`).
 instrumentation.ts (and `instrumentation-node.ts`) — checks the settings as the server starts, and exits if they are wrong.
 tests/ — Vitest. `e2e/` — Playwright.

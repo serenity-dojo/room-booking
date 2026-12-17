@@ -88,7 +88,10 @@ It is free. You can skip it if you only want to run the tests: they never contac
 A new app starts in **Testing**, where only the people you list can sign in. On the [Audience](https://console.cloud.google.com/auth/audience) page, either:
 
 - add your own address under **Test users**, which is enough for trying it on your machine, or
-- click **Publish app**, so that anyone with a Google account can sign in. Do this before you share a deployed copy.
+- click **Publish app**, so that anyone with a Google account can sign in. Do this before you share a deployed copy. Google may first ask you to fill in these fields on the [Branding](https://console.cloud.google.com/auth/branding) page, so deploy your copy before you publish:
+  - **Application home page**: `https://your-app.vercel.app`
+  - **Application privacy policy link**: `https://your-app.vercel.app/privacy`. Read that page first (`app/privacy/page.tsx`), and change anything that isn't true of your copy.
+  - **Authorized domains**: `your-app.vercel.app`, without `https://`. Don't upload a logo: that needs a review by Google.
 
 The app asks Google only for a person's name, email address and profile picture, so it shouldn't need Google's review of sensitive permissions.
 
@@ -119,7 +122,7 @@ Restart `npm run dev`, open http://localhost:3000 and click **Sign in with Googl
    openssl rand -base64 32
    ```
 
-3. In your Vercel project, open **Settings → Environment Variables** and add:
+3. In Vercel, open your project and choose **Environment Variables** in its sidebar. If you are in the project's settings, go back to the project's main menu first. Add these for **Production**, choosing **Secret** as the type of `GOOGLE_CLIENT_SECRET` and `BETTER_AUTH_SECRET`, and **Config** for the other two:
 
    | Name | Value |
    |---|---|

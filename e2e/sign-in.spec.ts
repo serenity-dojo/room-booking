@@ -33,3 +33,16 @@ test("tells a visitor why their Google account was refused", async ({
   await expect(bookingPage.signInError).toContainText(/needs a name/i);
   await expect(bookingPage.signIn).toBeVisible();
 });
+
+test("lets a visitor read the privacy policy before signing in", async ({
+  page,
+  bookingPage,
+}) => {
+  await bookingPage.open();
+  await bookingPage.privacyPolicy.click();
+
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Privacy policy" })
+  ).toBeVisible();
+});

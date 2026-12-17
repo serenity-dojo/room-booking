@@ -15,6 +15,7 @@ export class BookingPage {
   readonly error: Locator;
   /** Offered only to a visitor who is not signed in. */
   readonly signIn: Locator;
+  readonly privacyPolicy: Locator;
   /** Why a sign-in failed. */
   readonly signInError: Locator;
   /** Offered only to a signed-in member. */
@@ -31,6 +32,7 @@ export class BookingPage {
     this.bookingForm = this.formWithButton("Book room");
     this.bookRoom = this.bookingForm.getByRole("button", { name: "Book room" });
     this.signIn = page.getByRole("button", { name: "Sign in with Google" });
+    this.privacyPolicy = page.getByRole("link", { name: "Privacy policy" });
     this.signInError = page.getByRole("main").getByRole("alert");
     this.confirmation = this.bookingForm.getByRole("status");
     this.error = this.bookingForm.getByRole("alert");

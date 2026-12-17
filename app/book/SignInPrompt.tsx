@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 interface SignInPromptProps {
@@ -49,6 +50,11 @@ export default function SignInPrompt({
       >
         Sign in with Google
       </button>
+      <p className="mt-6 text-sm text-slate-500">
+        <Link href="/privacy" className="underline hover:text-slate-700">
+          Privacy policy
+        </Link>
+      </p>
     </section>
   );
 }
