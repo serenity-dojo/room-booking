@@ -81,22 +81,14 @@ describe("BookPage", () => {
     expect(
       await screen.findByText("Booked by Alice Chen (yours)")
     ).toBeInTheDocument();
-    const identityHeaders = expect.objectContaining({
-      headers: expect.objectContaining({
-        "X-Member-Email": encodeURIComponent(ALICE.email),
-      }),
-    });
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=boardroom"),
-      identityHeaders
+      expect.stringContaining("roomId=boardroom")
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=room-b"),
-      identityHeaders
+      expect.stringContaining("roomId=room-b")
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("roomId=room-c"),
-      identityHeaders
+      expect.stringContaining("roomId=room-c")
     );
   });
 

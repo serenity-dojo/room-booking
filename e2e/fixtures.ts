@@ -48,10 +48,10 @@ export { expect } from "@playwright/test";
 // ids, also finds one whose response was lost.
 async function cancelBookingsBy(member: MemberIdentity, api: ApiClient) {
   for (const room of ROOMS) {
-    const bookings = await api.listBookingsForRoom(room.id, member);
+    const bookings = await api.listBookingsForRoom(room.id);
     for (const booking of bookings) {
       if (booking.createdBy === member.name) {
-        await api.cancelBooking(booking.id, member);
+        await api.cancelBooking(booking.id);
       }
     }
   }

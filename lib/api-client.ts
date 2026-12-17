@@ -4,10 +4,8 @@ import {
   PublicBookingSchema,
   type Booking,
   type CreateBookingInput,
-  type MemberIdentity,
   type PublicBooking,
 } from "@/domain/booking";
-import { MEMBER_EMAIL_HEADER, MEMBER_NAME_HEADER } from "./identity-headers";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -31,16 +29,9 @@ async function parseOrThrow<T>(
   return schema.parse(body);
 }
 
-function identityHeaders(identity: MemberIdentity): Record<string, string> {
-  return {
-    [MEMBER_EMAIL_HEADER]: encodeURIComponent(identity.email),
-    [MEMBER_NAME_HEADER]: encodeURIComponent(identity.name),
-  };
-}
-
 /**
  * The one typed client for /api/bookings. The browser uses the default
- * (global fetch); acceptance tests inject a fetch that calls the route
+ * (global fetch), which sends the member's sign-in cookies; acceptance tests inject a fetch that calls the route
  * handlers in-process.
  */
 export function createApiClient(fetchImpl?: FetchLike) {
@@ -53,39 +44,29 @@ export function createApiClient(fetchImpl?: FetchLike) {
 
   return {
     async createBooking(
-      input: Omit<CreateBookingInput, "createdBy" | "createdByEmail">,
-      identity: MemberIdentity
+      input: Omit<CreateBookingInput, "createdBy" | "createdByEmail">
     ): Promise<Booking> {
       return parseOrThrow(
         await send("/api/bookings", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...identityHeaders(identity),
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(input),
         }),
         BookingSchema
       );
     },
 
-    async listBookingsForRoom(
-      roomId: string,
-      identity?: MemberIdentity
-    ): Promise<PublicBooking[]> {
+    async listBookingsForRoom(roomId: string): Promise<PublicBooking[]> {
       const url = `/api/bookings?roomId=${encodeURIComponent(roomId)}`;
       return parseOrThrow(
-        await (identity
-          ? send(url, { headers: identityHeaders(identity) })
-          : send(url)),
+        await send(url),
         z.array(PublicBookingSchema)
       );
     },
 
-    async cancelBooking(id: string, identity: MemberIdentity): Promise<void> {
+    async cancelBooking(id: string): Promise<void> {
       const response = await send(`/api/bookings/${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: identityHeaders(identity),
       });
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
@@ -95,16 +76,12 @@ export function createApiClient(fetchImpl?: FetchLike) {
 
     async changeBookingTime(
       id: string,
-      input: { startTime: string; endTime: string },
-      identity: MemberIdentity
+      input: { startTime: string; endTime: string }
     ): Promise<Booking> {
       return parseOrThrow(
         await send(`/api/bookings/${encodeURIComponent(id)}`, {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            ...identityHeaders(identity),
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(input),
         }),
         BookingSchema

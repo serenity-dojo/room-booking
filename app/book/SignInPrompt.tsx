@@ -5,10 +5,15 @@ import { useState } from "react";
 interface SignInPromptProps {
   /** Starts the sign-in; rejects if it could not be started. */
   onSignIn: () => Promise<void>;
+  /** Why the last attempt failed, if it did. */
+  failure?: string;
 }
 
-export default function SignInPrompt({ onSignIn }: SignInPromptProps) {
-  const [error, setError] = useState("");
+export default function SignInPrompt({
+  onSignIn,
+  failure = "",
+}: SignInPromptProps) {
+  const [error, setError] = useState(failure);
   const [isStarting, setIsStarting] = useState(false);
 
   async function handleSignIn() {

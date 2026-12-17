@@ -76,11 +76,15 @@ A member's email is their id; `createdBy` is the display name, a label only.
 `MemberIdentitySchema` (domain) is the one definition: email trimmed, lower-cased and
 validated; name trimmed and non-empty. It comes only from the sign-in (`doc/specs/sign-in.md`):
 Better Auth with Google (`lib/auth.ts`), with no database: the session is in encrypted cookies.
+Call `createAuth()` for each request and never share the instance: it keeps sessions in memory, which
+would bring expired sign-ins back. `validateUserInfo` refuses accounts with no verified email or no name;
+the page turns the refusal's code into a message (`lib/sign-in-refusals.ts`) and never shows text from its
+address. Signing out clears that browser's cookies; a copied cookie works until it expires.
 Every booking route starts with `readSignedInMember(request)` (`lib/signed-in-member.ts`) and answers
 401 when it is null, before it looks at anything else in the request. The page uses
 `useSignedInMember()` (`lib/auth-client.ts`) and asks for no bookings until it knows the member.
-`BookingRequestSchema` is what a body may contain: a creator in the body is dropped. The client still
-sends the old `X-Member-*` headers, which the server ignores; they go with the next sign-in rule.
+`BookingRequestSchema` is what a body may contain: a creator in the body is dropped. The typed client
+never says who the member is; the browser sends the cookies.
 Other members see a creator by display name only: GET returns `PublicBooking`
 (`toPublicBooking`, no `createdByEmail`); only the POST response, to the creator, carries the email.
 
@@ -128,7 +132,9 @@ bookings in chronological order, each with its own date; it is not a "today" vie
   cases go in the unit, api or db tests, not acceptance. Shared date helper: `tests/support/dates.ts`.
   The in-process client signs in as the member each call names. `signedOutClient` sends no sign-in.
 - `tests/support/sign-in.ts` makes real sign-in cookies with the development secret, for Vitest and e2e.
-  Never add Better Auth's `testUtils` plugin to `lib/auth.ts`.
+  Never add Better Auth's `testUtils` plugin to `lib/auth.ts`. These cookies skip the checks on a Google
+  account; to test those, `signInThroughGoogle()` (`tests/support/google.ts`) uses the app's real sign-in
+  routes and fakes only Google's reply.
 - `tests/domain/` — domain unit tests with an in-memory repository and fake timers
   (`vi.setSystemTime`). Any rule that depends on "now" must use a controlled clock.
 - `tests/api/`, `tests/db/`, `tests/api-client.test.ts` — route, repository and client edge cases.
@@ -163,9 +169,7 @@ dev hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), 
 `/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
 Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones.
-Sign-in is being built rule by rule (`doc/specs/sign-in.md`). Done: refusing every booking request
-without a sign-in. Not done yet: refusing unverified emails and accounts without a name, and the
-30 days from the last visit (a sign-in currently ends 30 days after signing in). The `@smoke` journey
+Signing in with Google is done (`doc/specs/sign-in.md`). The `@smoke` journey
 cannot sign in to a deployed site yet.
 With `DATABASE_URL` set, the app connects to that Postgres server; without it (never in production),
 it uses an in-memory PGlite database that is lost when the process stops. `src/` is empty.

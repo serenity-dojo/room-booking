@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { MemberIdentitySchema, type MemberIdentity } from "@/domain/booking";
-import { getAuth } from "./auth";
+import { createAuth } from "./auth";
 
 /**
  * The member a request comes from, according to its sign-in cookies and nothing
@@ -9,7 +9,7 @@ import { getAuth } from "./auth";
 export async function readSignedInMember(
   request: Request
 ): Promise<MemberIdentity | null> {
-  const session = await getAuth().api.getSession({ headers: request.headers });
+  const session = await createAuth().api.getSession({ headers: request.headers });
   const member = MemberIdentitySchema.safeParse(session?.user);
   return member.success ? member.data : null;
 }

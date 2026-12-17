@@ -24,6 +24,7 @@ export async function signInWithGoogle(): Promise<void> {
   const { error } = await authClient.signIn.social({
     provider: "google",
     callbackURL: "/book",
+    errorCallbackURL: "/book",
   });
   if (error) throw new Error(error.message ?? "Could not start the sign-in");
 }

@@ -6,15 +6,8 @@ import { ApiError } from "@/lib/api-client";
 
 type BookingInput = Parameters<BookingClient["createBooking"]>[0];
 type NewTimes = Parameters<BookingClient["changeBookingTime"]>[1];
-type CancelOutcome = (
-  id: string,
-  identity: MemberIdentity
-) => Promise<void>;
-type ChangeTimeOutcome = (
-  id: string,
-  times: NewTimes,
-  identity: MemberIdentity
-) => Promise<Booking>;
+type CancelOutcome = (id: string) => Promise<void>;
+type ChangeTimeOutcome = (id: string, times: NewTimes) => Promise<Booking>;
 
 export function bookingFor(input: BookingInput): Booking {
   return { id: "new-booking", createdBy: "Alice Chen", ...input };
@@ -33,36 +26,27 @@ export function recordingClient(
   })
 ) {
   const calls: BookingInput[] = [];
-  const identities: MemberIdentity[] = [];
   const cancelCalls: string[] = [];
-  const cancelIdentities: MemberIdentity[] = [];
   const changeTimeCalls: { id: string; times: NewTimes }[] = [];
-  const changeTimeIdentities: MemberIdentity[] = [];
   const client: BookingClient = {
-    createBooking(input, identity) {
+    createBooking(input) {
       calls.push(input);
-      identities.push(identity);
       return outcome(input);
     },
-    cancelBooking(id, identity) {
+    cancelBooking(id) {
       cancelCalls.push(id);
-      cancelIdentities.push(identity);
-      return cancelOutcome(id, identity);
+      return cancelOutcome(id);
     },
-    changeBookingTime(id, times, identity) {
+    changeBookingTime(id, times) {
       changeTimeCalls.push({ id, times });
-      changeTimeIdentities.push(identity);
-      return changeTimeOutcome(id, times, identity);
+      return changeTimeOutcome(id, times);
     },
   };
   return {
     client,
     calls,
-    identities,
     cancelCalls,
-    cancelIdentities,
     changeTimeCalls,
-    changeTimeIdentities,
   };
 }
 

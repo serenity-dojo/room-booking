@@ -6,7 +6,14 @@ import { authOptions } from "@/lib/auth";
 // Signs members in without Google. This instance shares the app's development
 // secret and nothing else, so its cookies work on a development server and
 // never in production, which has its own secret.
-const testAuth = betterAuth({ ...authOptions(), plugins: [testUtils()] });
+//
+// It skips the checks on a Google account, which need a real sign-in: tests of
+// those go through signInThroughGoogle (google.ts).
+const testAuth = betterAuth({
+  ...authOptions(),
+  user: {},
+  plugins: [testUtils()],
+});
 
 export interface SignInCookie {
   name: string;

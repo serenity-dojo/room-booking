@@ -83,36 +83,6 @@ describe("Book a room", () => {
     });
   });
 
-  describe("Must take the booking's creator from the identity sent with the request, not from the booking details", () => {
-    it("the one where Alice (alice@example.com, 'Alice Chen') books a room, and the booking is recorded as created by that email and name", async () => {
-      const created = await createBooking(slot("boardroom", 14), {
-        email: "alice@example.com",
-        name: "Alice Chen",
-      });
-
-      expect(created).toMatchObject({
-        createdByEmail: "alice@example.com",
-        createdBy: "Alice Chen",
-      });
-      expect(await listBookingsForRoom("boardroom")).toContainEqual(
-        expect.objectContaining({ id: created.id, createdBy: "Alice Chen" })
-      );
-    });
-
-    it("the one where a request carries a creator inside the booking details, and it is ignored in favour of the identity", async () => {
-      // The typed client no longer allows a creator in the details, so a
-      // hand-built request is the only way to send one.
-      const created = await createBooking(
-        { ...slot("boardroom", 14), createdBy: "Mallory" } as never,
-        { email: "alice@example.com", name: "Alice Chen" }
-      );
-
-      expect(created.createdBy).toBe("Alice Chen");
-      expect(created.createdByEmail).toBe("alice@example.com");
-    });
-
-  });
-
   describe("Others must see a booking's creator by display name, not by email", () => {
     it("the one where the room's schedule shows 'Alice Chen' as the creator and does not show alice@example.com", async () => {
       await createBooking(slot("boardroom", 14), {

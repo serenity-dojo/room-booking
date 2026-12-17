@@ -105,14 +105,11 @@ export default function BookingForm({
     }
     setIsSubmitting(true);
     try {
-      await client.createBooking(
-        {
-          roomId: selectedRoomId,
-          startTime: localInputToUtcIso(startTime),
-          endTime: localInputToUtcIso(endTime),
-        },
-        member
-      );
+      await client.createBooking({
+        roomId: selectedRoomId,
+        startTime: localInputToUtcIso(startTime),
+        endTime: localInputToUtcIso(endTime),
+      });
       clearMessages();
       setConfirmation("Room booked.");
     } catch (error) {
@@ -127,7 +124,7 @@ export default function BookingForm({
     if (cancellingId !== null) return;
     setCancellingId(bookingId);
     try {
-      await client.cancelBooking(bookingId, member);
+      await client.cancelBooking(bookingId);
       clearMessages();
       setConfirmation("Booking cancelled.");
     } catch (error) {
@@ -155,14 +152,10 @@ export default function BookingForm({
     if (isSavingEdit) return;
     setIsSavingEdit(true);
     try {
-      await client.changeBookingTime(
-        bookingId,
-        {
-          startTime: localInputToUtcIso(editStart),
-          endTime: localInputToUtcIso(editEnd),
-        },
-        member
-      );
+      await client.changeBookingTime(bookingId, {
+        startTime: localInputToUtcIso(editStart),
+        endTime: localInputToUtcIso(editEnd),
+      });
       clearMessages();
       setConfirmation("Booking's time changed.");
       setEditingId(null);

@@ -37,4 +37,20 @@ describe("SignInPrompt", () => {
       screen.getByRole("button", { name: "Sign in with Google" })
     ).toBeEnabled();
   });
+
+  it("shows why the last attempt failed, until the member tries again", async () => {
+    render(
+      <SignInPrompt
+        onSignIn={async () => {}}
+        failure="This Google account needs a name."
+      />
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/needs a name/i);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sign in with Google" })
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

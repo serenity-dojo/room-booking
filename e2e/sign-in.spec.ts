@@ -23,3 +23,13 @@ test("signs a member out, and a reload does not sign them back in", async ({
   await expect(bookingPage.signIn).toBeVisible();
   await expect(bookingPage.bookRoom).toHaveCount(0);
 });
+
+test("tells a visitor why their Google account was refused", async ({
+  page,
+  bookingPage,
+}) => {
+  await page.goto("/book?error=name_missing");
+
+  await expect(bookingPage.signInError).toContainText(/needs a name/i);
+  await expect(bookingPage.signIn).toBeVisible();
+});

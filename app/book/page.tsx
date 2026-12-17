@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import BookingForm, { type BookingClient } from "./BookingForm";
 import SignInPrompt from "./SignInPrompt";
 import {
@@ -8,22 +14,33 @@ import {
   signOut,
   useSignedInMember,
 } from "@/lib/auth-client";
-import type { MemberIdentity, PublicBooking } from "@/domain/booking";
+import type { PublicBooking } from "@/domain/booking";
+import { signInFailureMessage } from "@/lib/sign-in-refusals";
 import { ROOMS } from "@/domain/rooms";
 import { createApiClient } from "@/lib/api-client";
 
 const api = createApiClient();
 
-async function fetchAllBookings(
-  member: MemberIdentity
-): Promise<PublicBooking[]> {
+async function fetchAllBookings(): Promise<PublicBooking[]> {
   const byRoom = await Promise.all(
-    ROOMS.map((room) => api.listBookingsForRoom(room.id, member))
+    ROOMS.map((room) => api.listBookingsForRoom(room.id))
   );
   return byRoom.flat();
 }
 
+const subscribeToNothing = () => () => {};
+
+/** The query string, empty while the page renders on the server. */
+function useSearch(): string {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.search,
+    () => ""
+  );
+}
+
 export default function BookPage() {
+  const search = useSearch();
   const member = useSignedInMember();
   const [bookings, setBookings] = useState<PublicBooking[]>([]);
   // Read when the bookings load, not during render, so a render stays pure.
@@ -39,7 +56,7 @@ export default function BookPage() {
     if (!member) return;
     const thisLoad = ++latestLoad.current;
     const isLatest = () => thisLoad === latestLoad.current;
-    fetchAllBookings(member)
+    fetchAllBookings()
       .then((loaded) => {
         if (!isLatest()) return;
         setBookings(loaded);
@@ -65,26 +82,26 @@ export default function BookPage() {
   }
 
   const client: BookingClient = {
-    async createBooking(input, identity) {
+    async createBooking(input) {
       try {
-        return await api.createBooking(input, identity);
+        return await api.createBooking(input);
       } finally {
         // A conflict means someone else's booking is missing from the list.
         refreshBookings();
       }
     },
-    async cancelBooking(id, identity) {
+    async cancelBooking(id) {
       try {
-        return await api.cancelBooking(id, identity);
+        return await api.cancelBooking(id);
       } finally {
         // A failed cancel (already started, already gone) still needs the
         // list refreshed to show the booking's current, real state.
         refreshBookings();
       }
     },
-    async changeBookingTime(id, times, identity) {
+    async changeBookingTime(id, times) {
       try {
-        return await api.changeBookingTime(id, times, identity);
+        return await api.changeBookingTime(id, times);
       } finally {
         // A failed change (overlap, already started, already gone) still
         // needs the list refreshed to show the booking's current, real state.
@@ -111,7 +128,12 @@ export default function BookPage() {
             {loadError}
           </p>
         )}
-        {member === null && <SignInPrompt onSignIn={signInWithGoogle} />}
+        {member === null && (
+          <SignInPrompt
+            onSignIn={signInWithGoogle}
+            failure={signInFailureMessage(search)}
+          />
+        )}
         {member && (
           <>
             <button
