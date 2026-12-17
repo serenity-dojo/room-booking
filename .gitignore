@@ -19,6 +19,10 @@
 /blob-report/
 /playwright/.cache/
 
+# stryker (mutation testing)
+/.stryker-tmp/
+/reports/
+
 # next.js
 /.next/
 /out/
