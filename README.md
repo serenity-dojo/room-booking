@@ -45,7 +45,7 @@ git switch section-12/start
 |---|---|
 | `npm test` | Runs the unit and acceptance tests (and, from Section 11, the architecture check) |
 | `npm run test:e2e` | Runs the Playwright journeys |
-| `npm run test:smoke` | Runs only the smoke test (set `PLAYWRIGHT_BASE_URL` to check a deployed site) |
+| `npm run test:smoke` | Runs only the smoke tests (set `PLAYWRIGHT_BASE_URL` to check a deployed site) |
 | `npx tsc --noEmit` | Type-checks the code |
 | `npm run lint` | Lints the code |
 | `npm run dev` | Starts the app at http://localhost:3000 |
@@ -150,6 +150,6 @@ Sign-in works only at the address in `BETTER_AUTH_URL`. It doesn't work on Verce
 
 The deployment section uses your own copy of the repository. Fork this repository on GitHub, then import your fork into Vercel and add a Neon database, as shown in the course. On the branches that include sign-in, also follow [Setting up Google sign-in](#setting-up-google-sign-in).
 
-After each successful deployment, GitHub Actions runs a smoke test against the deployed URL. If Vercel's Deployment Protection covers that URL, create a "Protection Bypass for Automation" secret in the Vercel project's settings and add it to your GitHub repository as an Actions secret named `VERCEL_AUTOMATION_BYPASS_SECRET`.
+After each successful deployment, GitHub Actions runs the smoke tests against the deployed URL. They check that the page loads and that nobody can see or change bookings without signing in. If Vercel's Deployment Protection covers that URL, create a "Protection Bypass for Automation" secret in the Vercel project's settings and add it to your GitHub repository as an Actions secret named `VERCEL_AUTOMATION_BYPASS_SECRET`.
 
 Never commit connection strings, passwords or other secrets.

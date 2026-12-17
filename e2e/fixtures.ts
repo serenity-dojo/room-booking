@@ -18,8 +18,8 @@ export const test = base.extend<Fixtures>({
     await provide(new BookingPage(page, baseURL));
   },
 
-  // The smoke test runs against the real database, so the clean-up has to
-  // happen even when the test fails or times out, as a fixture's does.
+  // The local database outlives a run, so the clean-up has to happen even when
+  // the test fails or times out, as a fixture's does.
   member: async ({ baseURL, extraHTTPHeaders }, provide) => {
     const member = {
       name: uniqueName("Playwright"),

@@ -169,8 +169,7 @@ dev hot reload), `/api/bookings` (POST, GET) and `/api/bookings/[id]` (DELETE), 
 `/book` (`/` redirects there), including cancelling a booking from the room's schedule.
 
 Not built, and not in any spec yet: opening hours, bookable days, rooms with their own timezones.
-Signing in with Google is done (`doc/specs/sign-in.md`). The `@smoke` journey
-cannot sign in to a deployed site yet.
+Signing in with Google is done (`doc/specs/sign-in.md`).
 With `DATABASE_URL` set, the app connects to that Postgres server; without it (never in production),
 it uses an in-memory PGlite database that is lost when the process stops. `src/` is empty.
 
@@ -184,10 +183,13 @@ Neon's URL goes through a transaction pooler: only use locks that belong to a tr
 (`pg_advisory_xact_lock`), never to a session.
 
 After each successful Vercel deployment (production or preview), `.github/workflows/smoke.yml` runs the
-`@smoke` journey against the URL just deployed. If Deployment Protection covers that URL, the repository
+`@smoke` tests against the URL just deployed. If Deployment Protection covers that URL, the repository
 needs the secret `VERCEL_AUTOMATION_BYPASS_SECRET`.
-A `@smoke` journey runs against the real database, so it must cancel what it books and use the `member`
-fixture, which cleans up if it fails. With `PLAYWRIGHT_BASE_URL` set, `playwright.config.ts` runs nothing else.
+Tests cannot sign in to a deployed site (it has its own secret), so `@smoke` tests check only what a
+visitor who is not signed in can see and do. They run against the real database, so their requests must
+not be able to change anything even if the app wrongly let them through. A refusal must be checked by its
+body, not only its 401, which Deployment Protection sends too. They do not show that the database or a
+real Google sign-in works. With `PLAYWRIGHT_BASE_URL` set, `playwright.config.ts` runs nothing else.
 
 ## Development Process
 
@@ -259,7 +261,7 @@ one is green.
 - `npm run test:e2e` — Playwright journeys. They start their own dev server on port 3100 with
   `DATABASE_URL` blank (or reuse one already on 3100), never the one on 3000. Next.js allows one
   `next dev` per project, so stop `npm run dev` before running them.
-- `npm run test:smoke` — only the `@smoke` journey, locally, or against a deployed site:
+- `npm run test:smoke` — only the `@smoke` tests, locally, or against a deployed site:
   `PLAYWRIGHT_BASE_URL=https://… npm run test:smoke`
 - Run a single test file: `npx vitest run <path-to-test-file>`
 - Run a single test by name: `npx vitest run -t "<test name>"`

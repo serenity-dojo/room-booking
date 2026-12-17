@@ -17,7 +17,7 @@ const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 
 export default defineConfig({
   testDir: "./e2e",
-  // A deployed site has a real database, so only the smoke test may run there.
+  // A deployed site has a real database, so only the smoke tests may run there.
   grep: deployedUrl ? /@smoke/ : undefined,
   // A deployed site may have to wake its functions and its database first.
   timeout: deployedUrl ? 90_000 : 30_000,
