@@ -131,7 +131,7 @@ export class BookingNotInFutureError extends BookingRuleViolationError {
 // not a rule about the booking's validity (400/409).
 export class BookingNotOwnedError extends Error {
   constructor() {
-    super("Only the member who created a booking may cancel it");
+    super("Only the member who created a booking may change or cancel it");
     this.name = "BookingNotOwnedError";
   }
 }
@@ -149,7 +149,9 @@ export class BookingNotFoundError extends Error {
 // BookingNotInFutureError: a 400, not a conflict with other state.
 export class BookingAlreadyStartedError extends BookingRuleViolationError {
   constructor() {
-    super("A booking can no longer be cancelled once it has started");
+    super(
+      "This booking has already started, so it can no longer be changed or cancelled"
+    );
     this.name = "BookingAlreadyStartedError";
   }
 }

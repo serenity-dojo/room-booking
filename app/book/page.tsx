@@ -111,15 +111,11 @@ export default function BookPage() {
   };
 
   return (
-    <div className="flex min-h-full flex-col bg-slate-100">
-      <header className="flex items-center justify-between bg-blue-950 px-8 py-5">
+    <div className="flex min-h-full flex-1 flex-col bg-slate-100">
+      <header className="bg-blue-950 px-8 py-5">
         <h1 className="font-serif text-2xl font-bold text-white">
           Room Booking
         </h1>
-        <nav className="flex items-center gap-8">
-          <span className="font-semibold text-cyan-400">Book</span>
-          <span className="text-slate-300">My bookings</span>
-        </nav>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-8 py-10">
